@@ -31,6 +31,10 @@ fn doc() -> Document {
 }
 
 fn app() -> App {
+    app_with(&doc())
+}
+
+fn app_with(doc: &Document) -> App {
     let dir = std::env::temp_dir().join(format!("rodeo-actions-{}", std::process::id()));
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     let mut app = App::new(
@@ -53,7 +57,7 @@ fn app() -> App {
     app.screen = Rect::new(0, 0, 120, 40);
     let slot = &mut app.machines.iter_mut().next().expect("local").slot;
     assert!(slot.command().is_some());
-    slot.read_done(Ok((doc().to_value(), 1)));
+    slot.read_done(Ok((doc.to_value(), 1)));
     app.after_docs();
     app
 }
@@ -187,6 +191,56 @@ fn closing_without_confirm_edits_the_doc() {
     app.run_action(Action::CloseWorkspace);
     assert_eq!(local_doc(&app).spaces.len(), 1);
     assert_eq!(app.view.space.as_deref(), Some("sp2"));
+}
+
+#[test]
+fn closing_the_shown_tab_shows_its_neighbor() {
+    let mut doc = Document::default();
+    doc.new_space(
+        "sp1",
+        "work",
+        "/w",
+        Tab::new("tb1", "", Node::terminal("pa", "t1")),
+    )
+    .expect("a space");
+    for (tab, pane, terminal) in [
+        ("tb2", "pb", "t2"),
+        ("tb3", "pc", "t3"),
+        ("tb4", "pd", "t4"),
+    ] {
+        doc.new_tab(
+            "sp1",
+            Tab::new(tab, "", Node::terminal(pane, terminal)),
+            None,
+        )
+        .expect("a tab");
+    }
+    let mut app = app_with(&doc);
+    let shown = |app: &App| app.view.active_tab(&app.machines);
+
+    app.view.show_tab("sp1", "tb4");
+    app.run_action(Action::CloseTab);
+    assert_eq!(
+        shown(&app).as_deref(),
+        Some("tb3"),
+        "the last tab gives way to the one before it"
+    );
+
+    app.view.show_tab("sp1", "tb2");
+    app.run_action(Action::CloseTab);
+    assert_eq!(
+        shown(&app).as_deref(),
+        Some("tb3"),
+        "a middle tab gives way to the next one"
+    );
+
+    app.view.show_tab("sp1", "tb1");
+    app.run_action(Action::CloseTab);
+    assert_eq!(
+        shown(&app).as_deref(),
+        Some("tb3"),
+        "the first tab gives way to the next one"
+    );
 }
 
 #[test]
