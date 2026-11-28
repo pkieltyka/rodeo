@@ -107,6 +107,9 @@ pub enum ClickTarget {
 pub struct View {
     pub space: Option<String>,
     pub tabs: HashMap<String, String>,
+    /// Each space's tab keys in order, as of the last `fix`: when the shown tab closes, its
+    /// neighbor here is shown instead of the first tab.
+    pub tab_order: HashMap<String, Vec<String>>,
     pub focus: HashMap<String, String>,
     pub zoomed: HashSet<String>,
     pub previous: Option<String>,
@@ -133,6 +136,7 @@ impl Default for View {
         Self {
             space: None,
             tabs: HashMap::new(),
+            tab_order: HashMap::new(),
             focus: HashMap::new(),
             zoomed: HashSet::new(),
             previous: None,
@@ -202,6 +206,16 @@ impl View {
         let tabs: HashSet<String> = machines.tabs().map(|t| t.key()).collect();
         let panes: HashSet<String> = machines.panes().map(|p| p.key()).collect();
         let spaces: HashSet<String> = spaces.iter().map(SpaceRef::key).collect();
+        for (space, tab) in &mut self.tabs {
+            if !tabs.contains(tab)
+                && let Some(next) = self
+                    .tab_order
+                    .get(space)
+                    .and_then(|order| neighbor(order, tab, &tabs))
+            {
+                tab.clone_from(next);
+            }
+        }
         self.tabs
             .retain(|space, tab| spaces.contains(space) && tabs.contains(tab));
         self.focus
@@ -230,6 +244,14 @@ impl View {
                     .or_insert_with(|| space.tab_key(first));
             }
         }
+        self.tab_order = machines
+            .spaces()
+            .iter()
+            .map(|space| {
+                let order = space.space.tabs.iter().map(|t| space.tab_key(t)).collect();
+                (space.key(), order)
+            })
+            .collect();
         let gone = match &self.nav {
             Some(Nav::Space(key)) => !spaces.contains(key),
             Some(Nav::Machine(name)) => machines.get(name.as_deref()).is_none(),
@@ -256,4 +278,14 @@ impl View {
     pub fn is_zoomed(&self, tab: &str) -> bool {
         self.zoomed.contains(tab)
     }
+}
+
+/// The tab to show when `gone` closed: the next one in `order` that still exists, else the
+/// nearest one before it, so closing the last tab shows the one before it.
+fn neighbor<'a>(order: &'a [String], gone: &str, live: &HashSet<String>) -> Option<&'a String> {
+    let at = order.iter().position(|t| t == gone)?;
+    order[at + 1..]
+        .iter()
+        .chain(order[..at].iter().rev())
+        .find(|t| live.contains(*t))
 }
