@@ -82,6 +82,7 @@ fn ui_section() {
     assert!(ui.pane_scrollbars);
     assert!(ui.pane_gaps);
     assert!(!ui.show_agent_labels_on_pane_borders);
+    assert!(!ui.show_folder_on_tabs);
     assert!(!ui.hide_tab_bar_when_single_tab);
     assert_eq!(ui.tab_bar_position, TabBarPosition::Top);
     assert!(ui.tab_bar_right.is_empty(), "{:?}", ui.tab_bar_right);

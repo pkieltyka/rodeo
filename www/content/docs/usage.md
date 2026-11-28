@@ -21,7 +21,7 @@ When there are no spaces yet, rodeo shows its hat and a hint. Press <kbd>prefix+
 | Part | What it shows |
 | --- | --- |
 | Sidebar | Your spaces, each with its agent state, git branch and git status. Below them, every agent with its state. `new` and `menu` sit between the two lists. |
-| Tab bar | The tabs of the focused space, and `+` for a new tab. Set `ui.tab_bar_position = "bottom"` to move it. |
+| Tab bar | The tabs of the focused space, and `+` for a new tab. Set `ui.tab_bar_position = "bottom"` to move it. Set `ui.show_folder_on_tabs = true` to show the folder of the focused pane on tabs without a name, such as `2:api`. |
 | Panes | The split layout of the focused tab. The focused pane has an accent border. |
 | Mode bar | Outside terminal mode, a bar at the bottom shows the mode and its keys. |
 

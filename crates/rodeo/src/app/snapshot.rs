@@ -299,6 +299,26 @@ impl App {
         }
     }
 
+    /// Only for display: the doc and the shared `where` label keep the plain name,
+    /// because other clients can have another setting.
+    fn tab_label(&self, tab: TabRef<'_>) -> String {
+        let name = tab.name();
+        if !self.config.ui.show_folder_on_tabs || !tab.tab.name.is_empty() {
+            return name;
+        }
+        let cwd = self
+            .view
+            .focused_in(&self.machines, &tab.key())
+            .and_then(|pane| self.live_cwd(&pane));
+        match cwd {
+            Some(cwd) => {
+                let folder = doc::folder_name(&cwd, &self.home());
+                format!("{name}:{}", super::strip_controls(&folder))
+            }
+            None => name,
+        }
+    }
+
     fn tab_rows(&self) -> Vec<TabRow> {
         let active = self.view.active_tab(&self.machines);
         let Some(space) = self
@@ -314,7 +334,7 @@ impl App {
             .map(|tab| {
                 let key = tab.key();
                 TabRow {
-                    label: tab.name(),
+                    label: self.tab_label(tab),
                     custom: !tab.tab.name.is_empty(),
                     zoomed: self.view.is_zoomed(&key),
                     focused: active.as_deref() == Some(key.as_str()),
