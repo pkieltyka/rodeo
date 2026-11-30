@@ -117,7 +117,7 @@ Fixed keys in overlays and fields: keybind help, Goto picker, settings, name dia
 | Pane metadata token `$name` | hc | Reads the hc label `name` on the pane's terminal. |
 | Space metadata token `$name` | dropped | Was set by the Herdr socket API. hc has no space objects to label. |
 | Worktree groups in the sidebar (parent, linked checkouts, collapse) | hc | Grouped by the git common dir from `machine.exec`. |
-| Tab bar: labels, focus style, new-tab button, overflow arrows, drag reorder | match | |
+| Tab bar: labels, focus style, new-tab button, overflow arrows, drag reorder | match | Deliberate difference: `ui.show_folder_on_tabs` (off by default) is rodeo only. A tab without a name shows its number and the folder of its focused pane (`2:api`), here and in the mobile header and switcher. It is only for display: the doc, the `where` label and the rename dialog keep the plain name. |
 | Tab bar right entries `zoom`, `hostname`, `datetime`, `text`, `command` | match | `hostname` and `command` run on the focused space's machine (`machine.exec`). |
 | Pane borders (`auto`, `always`, `off`), outer borders, gaps, focus style | match | |
 | Pane border title (manual name, else agent label when `show_agent_labels_on_pane_borders`) | match | |

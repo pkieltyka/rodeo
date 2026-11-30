@@ -237,6 +237,9 @@
 # Show the agent name in the pane border when the pane has no name.
 # show_agent_labels_on_pane_borders = false
 
+# Show the folder of the focused pane on tabs without a name, such as "2:api".
+# show_folder_on_tabs = false
+
 # The tab bar: hide it when a space has one tab, and put it at the "top" or "bottom".
 # hide_tab_bar_when_single_tab = false
 # tab_bar_position = "top"
