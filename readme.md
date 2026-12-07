@@ -9,6 +9,20 @@ rodeo is a keyboard-first terminal UI for [herdr-core](https://github.com/herdrd
 
 `hc` owns every program. rodeo only owns the UI, so you can close it, open it again, or run two at once. Your terminals keep running the whole time.
 
+## New features in the pkieltyka fork
+
+This fork tracks [lukeed/rodeo](https://github.com/lukeed/rodeo) and adds:
+
+* **`type = "keys"` custom commands:** a `[[keys.command]]` can type keys into the focused pane as if you pressed them, like `command = "ctrl+e ctrl+u ctrl+d"`. Unlike `hc keys`, there's no ~3 s wait after your last keystroke, so a key like `ctrl+w` can close a tab instantly ([#7](https://github.com/pkieltyka/rodeo/pull/7))
+* **`HERDR_ACTIVE_TERMINAL_ID`:** shell, pane & popup commands get the focused pane's hc terminal ID, and pane commands now get the `HERDR_ACTIVE_*` variables too ([#7](https://github.com/pkieltyka/rodeo/pull/7))
+* **Folder names on tabs:** with `ui.show_folder_on_tabs = true`, unnamed tabs show `<number>:<folder>` (like `2:api`) from the focused pane's directory, like a tmux tab bar ([#2](https://github.com/pkieltyka/rodeo/pull/2))
+* **Closing a tab shows its neighbor:** rodeo shows the next tab (or the previous one, if you closed the last) instead of jumping back to the first ([#1](https://github.com/pkieltyka/rodeo/pull/1))
+* **Copy-mode mouse selection:** dragging the mouse in copy mode is highlighted, and keyboard & mouse share one selection ([#8](https://github.com/pkieltyka/rodeo/pull/8))
+* **Child terminals under their agent:** terminals an agent starts with `hc run` are listed under it in the agents panel, the mobile switcher & the goto picker, and open in a view-only popup (merged from the open upstream PR [lukeed/rodeo#5](https://github.com/lukeed/rodeo/pull/5))
+* **"Copy terminal ID"** in a pane's right-click menu (merged from the open upstream PR [lukeed/rodeo#6](https://github.com/lukeed/rodeo/pull/6))
+* **An example config:** [`rodeo.toml`](rodeo.toml), with Alt to move around and Ctrl to open & close (see [Example config](#example-config))
+* **`make build` / `make run`:** builds without mise, using `nix shell nixpkgs#zig_0_15` when zig 0.15 isn't on your `PATH`
+
 ## Features
 
 * Workspaces, tabs & splits, all from the keyboard (`ctrl+b` prefix) or the mouse
