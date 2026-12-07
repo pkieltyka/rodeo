@@ -7,7 +7,7 @@ rodeo is a terminal UI for herdr-core (`hc`) with the key binds and visible elem
 Done means all of these pass. libghostty-vt-sys needs zig 0.15.2 and the zig on PATH is newer, so cargo commands that build it run inside `nix shell nixpkgs#zig_0_15 -c` (`make build` does this itself). Run builds and tests outside the Claude sandbox: they need hc's socket and zig's cache. Unset `NO_COLOR` for tests: four ANSI tests fail with it set.
 
 - Format: `cargo fmt --all --check`
-- Lint: `nix shell nixpkgs#zig_0_15 -c cargo clippy --workspace --all-targets --locked -- -D warnings`; `jactionlint` when a workflow under `.github/` changes
+- Lint: `nix shell nixpkgs#zig_0_15 -c cargo clippy --workspace --all-targets --locked -- -D warnings`; `nix shell nixpkgs#jactionlint -c jactionlint` when a workflow under `.github/` changes (jactionlint is not on PATH here)
 - Type check: covered by clippy (`cargo check` under the same `nix shell` alone for a quick pass)
 - Tests: `env -u NO_COLOR nix shell nixpkgs#zig_0_15 -c cargo test --workspace --locked` (each suite starts its own isolated hc core; some need `tmux`). Where mise and mbx are installed, `mise run check` runs the same checks with nextest.
 - End to end: `make build`, then run `./bin/rodeo` against an isolated hc session (`make run ARGS="--session <scratch>"`) in a real terminal and exercise the changed feature; `docs/parity.md` stays accurate.
