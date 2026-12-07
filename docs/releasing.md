@@ -11,7 +11,7 @@ How to cut a release, what each workflow makes, and the one-time setup they need
 
 A tag always sits on its own release commit, the one that sets the version. Never tag another commit, even when the version is already right: bump it.
 
-The tag starts `.github/workflows/release.yml`. The tag must be `v` plus the `rodeo` package version, or the `cli` jobs stop.
+The tag starts `.github/workflows/release.yml`. On a fork (any repository but `lukeed/rodeo`), only `cli` and `release` run: the fork gets a GitHub release with the archives and packslip, and `r2`, `homebrew`, `site` and `www.yml`'s deploy are skipped, since they publish to lukeed's R2 bucket, tap and site. The tag must be `v` plus the `rodeo` package version, or the `cli` jobs stop.
 
 To run a release again for a tag that exists: `gh workflow run release.yml --ref v0.2.0 -f tag=v0.2.0`. Run it from the tag: the `homebrew` job uses the `release` environment, which takes only `v*` tags. It builds the tag's commit, keeps the GitHub release if there is one, and replaces its assets and their R2 copies. It moves `latest` in R2 only when the tag is the newest.
 
