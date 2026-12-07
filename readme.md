@@ -60,6 +60,34 @@ $ rodeo config check       # check your config
 $ rodeo config reset-keys  # drop [keys] from your config (keeps a backup)
 ```
 
+### Example config
+
+[`rodeo.toml`](rodeo.toml) is a full config to start from. Copy it to `~/.config/rodeo/config.toml`:
+
+```sh
+$ cp rodeo.toml ~/.config/rodeo/config.toml
+$ rodeo config check
+```
+
+**Alt** moves you around, and **Ctrl** does the common one-shot actions:
+
+| Keys | Does |
+|---|---|
+| `alt+left` / `alt+right` | previous / next tab |
+| `alt+1..9` | jump to a tab |
+| `alt+up` / `alt+down` | previous / next workspace |
+| `alt+shift+arrows` | move between panes |
+| `alt+shift+n` / `alt+shift+m` | split right / split below |
+| `alt+f` | zoom the pane (again to unzoom) |
+| `ctrl+t` | new tab |
+| `ctrl+n` | new workspace |
+| `ctrl+w` | close whatever is focused |
+| `ctrl+s` | copy mode |
+| `alt+v` | paste a clipboard screenshot as a file path |
+| `alt+c` | copy the pane's last 1000 lines (Linux, `wl-copy`) |
+
+`ctrl+w` closes gently: it types `ctrl+e ctrl+u ctrl+d` into the pane, so a shell drops any typed text and exits (closing the pane, and the tab with its last pane), and an agent is asked to quit. Nothing is killed, and a running command is never interrupted. The rarer actions stay on the `ctrl+\` prefix, like tmux: press `ctrl+\` then `?` for the full list. The comments in the file explain each setting.
+
 ## Coming from Herdr TUI?
 
 rodeo started as Herdr TUI 0.9.5 on `hc`. Same key binds, same screen, same config schema. On the first start, if `~/.config/rodeo/config.toml` doesn't exist and `~/.config/herdr/config.toml` does, rodeo copies it over once. It never touches the Herdr file.
