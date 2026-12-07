@@ -3,7 +3,7 @@ use vt::CopyAction;
 
 use crate::app::App;
 use crate::overlay::TextField;
-use crate::view::{Mode, Prompt};
+use crate::view::{Drag, Mode, MouseSelection, Prompt};
 
 impl App {
     pub(super) fn copy_key(&mut self, key: KeyEvent) {
@@ -24,6 +24,9 @@ impl App {
                     let direction = prompt.direction;
                     copy.prompt = None;
                     copy.mode.find(&mut pane.term, &query, direction);
+                    if copy.mode.is_selecting() {
+                        end_mouse_selection(&mut self.view.selection, &mut self.view.drag);
+                    }
                 }
                 _ => {
                     prompt.field.key(&key);
@@ -36,7 +39,15 @@ impl App {
             return;
         }
         match copy.mode.key(&mut pane.term, &key) {
-            CopyAction::None | CopyAction::Redraw => {}
+            CopyAction::None => {}
+            CopyAction::Redraw => {
+                // One selection is live at a time, as in Herdr: a key that moves or
+                // starts the copy-mode selection replaces a mouse selection, and esc
+                // clears both.
+                if copy.mode.is_selecting() || key.code == KeyCode::Esc {
+                    end_mouse_selection(&mut self.view.selection, &mut self.view.drag);
+                }
+            }
             CopyAction::Prompt(direction) => {
                 copy.prompt = Some(Prompt {
                     direction,
@@ -44,7 +55,15 @@ impl App {
                 });
             }
             CopyAction::Copy(selection) => {
-                let text = selection
+                let live = self
+                    .view
+                    .selection
+                    .take()
+                    .filter(|s| s.visible && s.address == copy.address)
+                    .map(|s| s.selection);
+                end_mouse_selection(&mut self.view.selection, &mut self.view.drag);
+                let text = live
+                    .or(selection)
                     .map(|s| pane.term.selection_text(&s))
                     .unwrap_or_default();
                 self.view.copy = None;
@@ -53,8 +72,18 @@ impl App {
             }
             CopyAction::Exit => {
                 self.view.copy = None;
+                end_mouse_selection(&mut self.view.selection, &mut self.view.drag);
                 self.view.mode = Mode::Terminal;
             }
         }
+    }
+}
+
+/// Ends a mouse selection and the drag that is still making it, so a later
+/// button release cannot bring it back once copy-mode keys own the selection.
+fn end_mouse_selection(selection: &mut Option<MouseSelection>, drag: &mut Option<Drag>) {
+    *selection = None;
+    if matches!(drag, Some(Drag::Select { .. })) {
+        *drag = None;
     }
 }
