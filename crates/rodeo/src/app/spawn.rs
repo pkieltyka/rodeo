@@ -19,6 +19,7 @@ pub struct Spawn {
     pub cwd: Option<String>,
     pub size: (u16, u16),
     pub argv: Vec<String>,
+    pub env: BTreeMap<String, String>,
     pub keep: bool,
 }
 
@@ -106,6 +107,7 @@ impl App {
             display: Some(self.display()).filter(|d| !d.is_empty()),
             cwd: spawn.cwd,
             on: spawn.machine.clone(),
+            env: spawn.env,
             labels: BTreeMap::from([
                 ("herdr.space".to_owned(), spawn.space),
                 ("herdr.tab".to_owned(), spawn.tab),
@@ -207,6 +209,7 @@ impl App {
             cwd: Some(folder.clone()).filter(|f| !f.is_empty()),
             size: (0, 0),
             argv: self.shell_argv(),
+            env: BTreeMap::new(),
             keep: true,
         };
         self.view.mode = crate::view::Mode::Terminal;
@@ -238,6 +241,7 @@ impl App {
             cwd: Some(folder.clone()).filter(|f| !f.is_empty()),
             size: (0, 0),
             argv: self.shell_argv(),
+            env: BTreeMap::new(),
             keep: true,
         };
         self.view.mode = crate::view::Mode::Terminal;
@@ -287,6 +291,7 @@ impl App {
             cwd,
             size: (0, 0),
             argv: self.shell_argv(),
+            env: BTreeMap::new(),
             keep: true,
         };
         self.open_pane(
@@ -298,7 +303,13 @@ impl App {
         );
     }
 
-    pub fn split_now(&mut self, axis: Axis, argv: Option<Vec<String>>, zoom: bool) {
+    pub fn split_now(
+        &mut self,
+        axis: Axis,
+        argv: Option<Vec<String>>,
+        env: BTreeMap<String, String>,
+        zoom: bool,
+    ) {
         let Some(target_key) = self.view.focused_pane(&self.machines) else {
             if argv.is_none() {
                 self.new_workspace_now(String::new());
@@ -329,6 +340,7 @@ impl App {
             cwd,
             size: (0, 0),
             argv: argv.unwrap_or_else(|| self.shell_argv()),
+            env,
             keep: !temporary,
         };
         self.open_pane(

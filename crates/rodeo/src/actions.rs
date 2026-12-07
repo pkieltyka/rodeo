@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -58,8 +59,8 @@ impl App {
             Action::CyclePaneNext => self.cycle_pane(true),
             Action::CyclePanePrevious => self.cycle_pane(false),
             Action::LastPane => self.last_pane(),
-            Action::SplitVertical => self.split_now(Axis::Row, None, false),
-            Action::SplitHorizontal => self.split_now(Axis::Column, None, false),
+            Action::SplitVertical => self.split_now(Axis::Row, None, BTreeMap::new(), false),
+            Action::SplitHorizontal => self.split_now(Axis::Column, None, BTreeMap::new(), false),
             Action::ClosePane => self.ask_close_pane(),
             Action::Zoom => self.toggle_zoom(),
             Action::ResizeMode => self.view.mode = Mode::Resize,
@@ -776,12 +777,21 @@ impl App {
         };
         match command.kind {
             CommandKind::Shell => self.run_shell_command(&command.command),
-            CommandKind::Pane => self.split_now(
-                Axis::Row,
-                Some(vec!["/bin/sh".into(), "-c".into(), command.command.clone()]),
-                true,
-            ),
+            CommandKind::Pane => {
+                let (env, _) = self.active_env();
+                self.split_now(
+                    Axis::Row,
+                    Some(vec!["/bin/sh".into(), "-c".into(), command.command.clone()]),
+                    env,
+                    true,
+                );
+            }
             CommandKind::Popup => self.open_popup(&command),
+            CommandKind::Keys => {
+                for combo in &command.keys {
+                    self.send_key(&vt::typed_key(combo.code, combo.modifiers));
+                }
+            }
             CommandKind::PluginAction => self.show_error("plugin actions are not supported"),
         }
     }

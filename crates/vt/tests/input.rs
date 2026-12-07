@@ -40,6 +40,7 @@ fn mouse(kind: MouseEventKind, modifiers: KeyModifiers) -> MouseEvent {
 const SHIFT: KeyModifiers = KeyModifiers::SHIFT;
 const CTRL: KeyModifiers = KeyModifiers::CONTROL;
 const ALT: KeyModifiers = KeyModifiers::ALT;
+const NONE: KeyModifiers = KeyModifiers::NONE;
 
 #[test]
 fn legacy_keys() {
@@ -300,4 +301,72 @@ fn alternate_scroll_sends_arrows() {
     assert_eq!(t.mouse(&up, 0, 0).unwrap(), b"\x1bOA");
     t.feed(b"\x1b[?1007l");
     assert_eq!(t.mouse(&up, 0, 0), None);
+}
+
+#[test]
+fn typed_key_makes_the_event_a_keyboard_makes() {
+    let cases = [
+        (
+            vt::typed_key(KeyCode::Char('a'), SHIFT),
+            key(KeyCode::Char('A'), SHIFT),
+        ),
+        (
+            vt::typed_key(KeyCode::Char('A'), NONE),
+            key(KeyCode::Char('A'), SHIFT),
+        ),
+        (
+            vt::typed_key(KeyCode::Char('1'), SHIFT),
+            key(KeyCode::Char('!'), SHIFT),
+        ),
+        (
+            vt::typed_key(KeyCode::Char(':'), NONE),
+            key(KeyCode::Char(':'), SHIFT),
+        ),
+        (
+            vt::typed_key(KeyCode::Char(';'), SHIFT),
+            key(KeyCode::Char(':'), SHIFT),
+        ),
+        (
+            vt::typed_key(KeyCode::Char('/'), SHIFT),
+            key(KeyCode::Char('?'), SHIFT),
+        ),
+        (
+            vt::typed_key(KeyCode::Char('+'), NONE),
+            key(KeyCode::Char('+'), SHIFT),
+        ),
+        (
+            vt::typed_key(KeyCode::Char('-'), NONE),
+            key(KeyCode::Char('-'), NONE),
+        ),
+    ];
+    for (setup, flags) in [(&b""[..], "legacy"), (&b"\x1b[=31u"[..], "kitty")] {
+        let mut t = term(10, 2);
+        t.feed(setup);
+        for (typed, real) in &cases {
+            assert_eq!(t.key(typed), t.key(real), "{flags}: {real:?}");
+        }
+    }
+}
+
+#[test]
+fn a_key_named_as_a_combo_is_not_the_keyboard_event() {
+    let mut t = term(10, 2);
+    t.feed(b"\x1b[=31u");
+    let real = t.key(&key(KeyCode::Char('A'), SHIFT));
+    assert_ne!(t.key(&key(KeyCode::Char('a'), SHIFT)), real);
+    assert_eq!(t.key(&vt::typed_key(KeyCode::Char('a'), SHIFT)), real);
+}
+
+#[test]
+fn typed_key_keeps_control_keys_and_named_keys() {
+    let mut t = term(10, 2);
+    assert_eq!(t.key(&vt::typed_key(KeyCode::Char('d'), CTRL)), b"\x04");
+    assert_eq!(
+        vt::typed_key(KeyCode::Enter, NONE),
+        key(KeyCode::Enter, NONE)
+    );
+    assert_eq!(
+        vt::typed_key(KeyCode::Char('é'), SHIFT),
+        key(KeyCode::Char('é'), SHIFT)
+    );
 }

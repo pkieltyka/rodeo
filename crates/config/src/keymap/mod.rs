@@ -69,6 +69,8 @@ pub struct CustomCommand {
     pub label: String,
     pub command: String,
     pub kind: CommandKind,
+    /// The keys a `keys` command types, in order; empty for the other types.
+    pub keys: Vec<KeyCombo>,
     pub description: Option<String>,
     pub width: Option<PopupSize>,
     pub height: Option<PopupSize>,

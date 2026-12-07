@@ -334,6 +334,19 @@ impl Builder<'_> {
                 ));
                 continue;
             }
+            let keys = if config.kind == CommandKind::Keys {
+                match parse_keys(&config.command) {
+                    Ok(keys) => keys,
+                    Err(word) => {
+                        self.note(format!(
+                            "invalid key in custom command: keys.command[{index}].command = {word:?}; disabling custom command"
+                        ));
+                        continue;
+                    }
+                }
+            } else {
+                Vec::new()
+            };
             let field = format!("keys.command[{index}].key");
             let bindings = self.action(&field, config.key.values(), Source::User);
             if bindings.is_empty() {
@@ -356,6 +369,7 @@ impl Builder<'_> {
                 label,
                 command: config.command.clone(),
                 kind: config.kind,
+                keys,
                 description: config.description.clone(),
                 width: config.width.filter(|_| popup),
                 height: config.height.filter(|_| popup),
@@ -363,6 +377,14 @@ impl Builder<'_> {
         }
         commands
     }
+}
+
+/// The key names of a `keys` command, or the first word that is not one.
+fn parse_keys(command: &str) -> Result<Vec<KeyCombo>, &str> {
+    command
+        .split_whitespace()
+        .map(|word| KeyCombo::parse(word).ok_or(word))
+        .collect()
 }
 
 fn parse_prefixes(keys: &KeysConfig) -> (Vec<KeyCombo>, Option<String>, Vec<String>) {

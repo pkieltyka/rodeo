@@ -155,5 +155,35 @@ height = "80%"
 | `shell` | Runs the command in the background. This is the default. |
 | `pane` | Opens a zoomed pane that closes when the command exits. |
 | `popup` | Opens a terminal over the tab. `width` and `height` are cells or a percent. |
+| `keys` | Types the keys in `command` into the focused pane, as if you pressed them. rodeo only. |
 
-The `description` is the label in <kbd>prefix+?</kbd>. A `shell` command gets the ids and the folder of the focused space, tab and pane in `HERDR_ACTIVE_*` variables.
+The `description` is the label in <kbd>prefix+?</kbd>.
+
+Every command that runs a program gets these variables, for the space, tab and pane that had focus when you pressed the key:
+
+| Variable | Holds |
+| --- | --- |
+| `HERDR_ACTIVE_WORKSPACE_ID` | The id of the space. |
+| `HERDR_ACTIVE_TAB_ID` | The id of the tab. |
+| `HERDR_ACTIVE_PANE_ID` | The id of the pane. |
+| `HERDR_ACTIVE_PANE_CWD` | The folder of the pane's program. |
+| `HERDR_ACTIVE_TERMINAL_ID` | The pane's `hc` terminal on that machine, like `t7`. Unset while the pane waits for its terminal. |
+
+So a command can talk to the focused pane with `hc`:
+
+```toml [~/.config/rodeo/config.toml]
+[[keys.command]]
+key = "ctrl+w"
+command = 'hc keys "$HERDR_ACTIVE_TERMINAL_ID" ctrl+d'
+```
+
+`hc keys` waits until you have not typed in that pane for about 3 seconds. A `keys` command does not wait, so it is the better way to press a key in the focused pane. `command` is key names separated by spaces, with the names that `key` uses:
+
+```toml [~/.config/rodeo/config.toml]
+[[keys.command]]
+key = "ctrl+w"
+type = "keys"
+command = "ctrl+d"
+```
+
+At an empty shell prompt, this closes the pane, and the tab when it was the last pane. Herdr TUI does not know the `keys` type, so it does not load a config that uses it.

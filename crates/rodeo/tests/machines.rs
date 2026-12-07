@@ -967,3 +967,60 @@ fn children_on_a_machine_nest_under_their_agent() {
         let _ = h.outside.kill(&agent.address).await;
     });
 }
+
+#[test]
+fn a_command_on_a_machine_gets_that_machines_terminal_id() {
+    run(|| async {
+        let mut h = Harness::start().await;
+        h.ready().await;
+        let _second = add_box(&h);
+        let shell = h
+            .outside
+            .run(&hc::RunParams {
+                on: Some("box".into()),
+                labels: [
+                    ("herdr.space".to_owned(), "rs1".to_owned()),
+                    ("herdr.tab".to_owned(), "rt1".to_owned()),
+                ]
+                .into(),
+                ..hc::RunParams::default()
+            })
+            .await
+            .expect("a terminal on box");
+        h.until("the remote space", |h| {
+            h.app().machines.space("box/rs1").is_some()
+        })
+        .await;
+        h.app_mut().focus_space("box/rs1");
+        h.until("a focused pane on box", |h| {
+            h.focused_address()
+                .is_some_and(|a| a.starts_with("box/") && !rodeo::ids::is_pending(&a))
+        })
+        .await;
+        let focused = h.focused_address().expect("the box pane");
+        h.outside
+            .label(&focused, [("rodeo.test", "box")])
+            .await
+            .expect("a label only the box terminal has");
+        let root = h.core.root().to_path_buf();
+        let hc = h.core.bin().display().to_string();
+        let config = format!(
+            "[[keys.command]]\nkey = \"ctrl+w\"\ncommand = '''printf '%s\\n' \"$HERDR_ACTIVE_TERMINAL_ID\" > \"$HOME/box-id.txt\"; {hc} get \"$HERDR_ACTIVE_TERMINAL_ID\" --json > \"$HOME/box-get.txt\"'''\n"
+        );
+        std::fs::write(&h.config_path, config).expect("a config");
+        h.app_mut().reload_config();
+        h.press(KeyCode::Char('w'), KeyModifiers::CONTROL).await;
+        let got = root.join("box-get.txt");
+        h.until("the remote lookup", |_| {
+            std::fs::read_to_string(&got).is_ok_and(|t| t.trim_end().ends_with('}'))
+        })
+        .await;
+        let id = std::fs::read_to_string(root.join("box-id.txt")).expect("the id");
+        let id = id.trim();
+        assert!(!id.contains('/'), "{id}");
+        assert_eq!(id, rodeo::ids::split(&focused).1);
+        let record = std::fs::read_to_string(&got).expect("the record");
+        assert!(record.contains("\"rodeo.test\":\"box\""), "{record}");
+        let _ = h.outside.kill(&shell.address).await;
+    });
+}

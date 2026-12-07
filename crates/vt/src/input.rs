@@ -131,6 +131,43 @@ impl Input {
     }
 }
 
+/// The event a US keyboard makes for a key named by its character and modifiers.
+///
+/// A key name says which character it means: `A` is `a` with Shift, `shift+1` is `!`.
+/// A keyboard reports the character it types, so for a char key this returns the shifted
+/// character with Shift held. Every other code passes through with its modifiers.
+pub fn typed_key(code: KeyCode, modifiers: KeyModifiers) -> KeyEvent {
+    let KeyCode::Char(ch) = code else {
+        return KeyEvent::new(code, modifiers);
+    };
+    if modifiers.contains(KeyModifiers::SHIFT) {
+        return KeyEvent::new(KeyCode::Char(shifted(ch).unwrap_or(ch)), modifiers);
+    }
+    if is_shifted(ch) {
+        return KeyEvent::new(code, modifiers | KeyModifiers::SHIFT);
+    }
+    KeyEvent::new(code, modifiers)
+}
+
+fn shifted(ch: char) -> Option<char> {
+    if ch.is_ascii_lowercase() {
+        return Some(ch.to_ascii_uppercase());
+    }
+    if let Some(digit) = ch.to_digit(10) {
+        return SHIFTED_DIGITS.get(digit as usize).copied();
+    }
+    PUNCTUATION
+        .iter()
+        .find(|(base, _, _)| *base == ch)
+        .map(|&(_, shifted, _)| shifted)
+}
+
+fn is_shifted(ch: char) -> bool {
+    ch.is_ascii_uppercase()
+        || SHIFTED_DIGITS.contains(&ch)
+        || PUNCTUATION.iter().any(|&(_, shifted, _)| shifted == ch)
+}
+
 impl Terminal {
     pub fn key(&mut self, event: &KeyEvent) -> Vec<u8> {
         let (vt, input) = self.input();

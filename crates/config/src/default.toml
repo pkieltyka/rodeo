@@ -178,6 +178,7 @@
 #   type = "shell"  runs the command in the background
 #   type = "pane"   runs it in a new zoomed pane that closes when it ends
 #   type = "popup"  runs it in a popup; width and height are cells or "80%"
+#   type = "keys"   types the keys in command into the focused pane
 # [[keys.command]]
 # key = "prefix+alt+g"
 # command = "lazygit"

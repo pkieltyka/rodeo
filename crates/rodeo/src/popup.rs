@@ -12,7 +12,7 @@ use vt::{Point, Selection, SelectionKind};
 
 use crate::app::{App, Msg};
 use crate::clipboard::shell_quote;
-use crate::ids::{local, qualify};
+use crate::ids::{is_pending, local, qualify};
 use crate::overlay::help::typed;
 use crate::panes::{Link, Pane};
 use crate::render::Cursor;
@@ -143,6 +143,14 @@ impl App {
                 "HERDR_ACTIVE_PANE_ID".to_owned(),
                 local(pane, machine.as_deref()).to_owned(),
             );
+        }
+        let terminal = pane
+            .as_deref()
+            .and_then(|p| self.machines.pane(p))
+            .and_then(|p| p.node.address())
+            .filter(|a| !is_pending(a));
+        if let Some(terminal) = terminal {
+            env.insert("HERDR_ACTIVE_TERMINAL_ID".to_owned(), terminal.to_owned());
         }
         let cwd = pane.as_deref().and_then(|p| self.live_cwd(p));
         if let Some(cwd) = &cwd {
