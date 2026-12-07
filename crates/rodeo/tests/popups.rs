@@ -3,7 +3,7 @@ mod common;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use common::{Harness, run};
+use common::{Harness, run, toml_string};
 use crossterm::event::{
     Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
@@ -327,4 +327,346 @@ fn a_new_client_ends_popups_whose_owner_is_gone() {
         assert!(!ended(&h, &live).await, "a live owner keeps its popup");
         assert!(!ended(&h, &elsewhere).await, "another host keeps its popup");
     });
+}
+
+fn bind(h: &mut Harness, text: &str) {
+    std::fs::write(&h.config_path, text).expect("a config");
+    h.app_mut().reload_config();
+    assert!(!h.app().keymap.commands().is_empty(), "{text}");
+}
+
+fn ctrl_w_runs(h: &mut Harness, kind: &str, command: &str) {
+    bind(
+        h,
+        &format!(
+            "[[keys.command]]\nkey = \"ctrl+w\"\ntype = \"{kind}\"\ncommand = {}\n",
+            toml_string(command)
+        ),
+    );
+}
+
+async fn ctrl_w(h: &mut Harness) {
+    h.press(KeyCode::Char('w'), KeyModifiers::CONTROL).await;
+}
+
+async fn second_tab(h: &mut Harness) -> String {
+    let first = h.focused_address().expect("a first pane");
+    h.prefix_char('c').await;
+    h.press(KeyCode::Enter, KeyModifiers::NONE).await;
+    h.until("a second tab with a prompt", |h| {
+        let address = h.focused_address().unwrap_or_default();
+        h.doc().addresses().len() == 2
+            && address != first
+            && !rodeo::ids::is_pending(&address)
+            && h.app()
+                .panes
+                .get(&address)
+                .is_some_and(|p| p.link == rodeo::panes::Link::Attached)
+            && h.pane_text(&address).contains('$')
+    })
+    .await;
+    h.focused_address().expect("the second pane")
+}
+
+const ENV_LINE: &str =
+    r#"printf '%s|%s|%s\n' "$HERDR_ACTIVE_TERMINAL_ID" "$HC_TERMINAL_ID" "$HERDR_ACTIVE_PANE_ID""#;
+
+fn fields(text: &str) -> Vec<String> {
+    text.trim().split('|').map(str::to_owned).collect()
+}
+
+#[test]
+fn custom_commands_get_the_focused_terminal_id() {
+    run(|| async {
+        let mut h = Harness::start().await;
+        h.ready().await;
+        let root = h.core.root().to_path_buf();
+        let focused = h.focused_address().expect("a focused pane");
+        let pane = h.focused().expect("a focused pane key");
+
+        ctrl_w_runs(
+            &mut h,
+            "shell",
+            &format!("{ENV_LINE} > \"$HOME/shell.txt\""),
+        );
+        ctrl_w(&mut h).await;
+        let shell = until_file(&mut h, &root.join("shell.txt"), "the shell command", |t| {
+            t.ends_with('\n')
+        })
+        .await;
+        let shell = fields(&shell);
+        assert_eq!(shell[0], focused, "{shell:?}");
+        assert_eq!(shell[2], pane, "{shell:?}");
+
+        ctrl_w_runs(
+            &mut h,
+            "popup",
+            &format!("{ENV_LINE} > \"$HOME/popup.txt\""),
+        );
+        ctrl_w(&mut h).await;
+        let popup = until_file(&mut h, &root.join("popup.txt"), "the popup command", |t| {
+            t.ends_with('\n')
+        })
+        .await;
+        let popup = fields(&popup);
+        assert_eq!(popup[0], focused, "{popup:?}");
+        assert!(!popup[1].is_empty(), "{popup:?}");
+        assert_ne!(popup[1], focused, "{popup:?}");
+        h.until("the popup to close", |h| h.app().popup.is_none())
+            .await;
+    });
+}
+
+#[test]
+fn a_pane_command_gets_the_pane_that_had_focus() {
+    run(|| async {
+        let mut h = Harness::start().await;
+        h.ready().await;
+        let root = h.core.root().to_path_buf();
+        let focused = h.focused_address().expect("a focused pane");
+        let pane = h.focused().expect("a focused pane key");
+        ctrl_w_runs(&mut h, "pane", &format!("{ENV_LINE} > \"$HOME/pane.txt\""));
+        ctrl_w(&mut h).await;
+        let text = until_file(&mut h, &root.join("pane.txt"), "the pane command", |t| {
+            t.ends_with('\n')
+        })
+        .await;
+        let got = fields(&text);
+        assert_eq!(got[0], focused, "{got:?}");
+        assert!(!got[1].is_empty(), "{got:?}");
+        assert_ne!(got[1], focused, "the command's own terminal: {got:?}");
+        assert_eq!(got[2], pane, "{got:?}");
+        h.until("the temporary pane to close", |h| {
+            h.doc().addresses().len() == 1
+        })
+        .await;
+    });
+}
+
+#[test]
+fn a_pending_pane_has_no_terminal_id() {
+    run(|| async {
+        let mut h = Harness::start().await;
+        h.ready().await;
+        h.app_mut().split_now(
+            doc::Axis::Row,
+            None,
+            std::collections::BTreeMap::new(),
+            false,
+        );
+        let address = h.focused_address().expect("the new pane");
+        assert!(rodeo::ids::is_pending(&address), "{address}");
+        let (env, _) = h.app().active_env();
+        assert!(env.contains_key("HERDR_ACTIVE_PANE_ID"), "{env:?}");
+        assert!(!env.contains_key("HERDR_ACTIVE_TERMINAL_ID"), "{env:?}");
+        h.until("the split's terminal", |h| {
+            h.focused_address()
+                .is_some_and(|a| !rodeo::ids::is_pending(&a))
+        })
+        .await;
+        let (env, _) = h.app().active_env();
+        assert_eq!(
+            env.get("HERDR_ACTIVE_TERMINAL_ID"),
+            h.focused_address().as_ref()
+        );
+    });
+}
+
+#[test]
+fn one_hc_keys_call_closes_the_focused_tab() {
+    run(|| async {
+        let mut h = Harness::start().await;
+        h.ready().await;
+        let first = h.focused_address().expect("a first pane");
+        let hc = rodeo::clipboard::shell_quote(&h.core.bin().display().to_string());
+        ctrl_w_runs(
+            &mut h,
+            "shell",
+            &format!("{hc} keys \"$HERDR_ACTIVE_TERMINAL_ID\" ctrl+d"),
+        );
+        let second = second_tab(&mut h).await;
+        ctrl_w(&mut h).await;
+        h.until("the second tab to close", |h| {
+            h.doc().addresses() == vec![first.clone()]
+                && h.focused_address().as_deref() == Some(first.as_str())
+        })
+        .await;
+        assert!(!h.doc().addresses().contains(&second));
+    });
+}
+
+#[test]
+fn a_keys_command_types_into_the_pane() {
+    run(|| async {
+        let mut h = Harness::start().await;
+        h.ready().await;
+        let root = h.core.root().to_path_buf();
+        ctrl_w_runs(&mut h, "keys", "ctrl+d");
+        h.typed(
+            "stty raw -echo; echo raw-$((4+5)); head -c1 | od -An -tx1 > key.txt; stty sane; echo sane-$((4+6))\r",
+        )
+        .await;
+        h.until("raw mode", |h| h.screen().contains("raw-9")).await;
+        ctrl_w(&mut h).await;
+        let text = until_file(&mut h, &root.join("key.txt"), "the key byte", |t| {
+            !t.trim().is_empty()
+        })
+        .await;
+        assert_eq!(text.trim(), "04");
+        h.until("canonical mode again", |h| h.screen().contains("sane-10"))
+            .await;
+        assert_eq!(h.doc().addresses().len(), 1);
+        h.typed("echo still-$((2+3))\r").await;
+        h.until("the shell to answer", |h| h.screen().contains("still-5"))
+            .await;
+    });
+}
+
+#[test]
+fn a_keys_command_closes_a_tab_right_after_typing() {
+    run(|| async {
+        let mut h = Harness::start().await;
+        h.ready().await;
+        let first = h.focused_address().expect("a first pane");
+        ctrl_w_runs(&mut h, "keys", "ctrl+d");
+        let second = second_tab(&mut h).await;
+        h.typed("x").await;
+        h.press(KeyCode::Backspace, KeyModifiers::NONE).await;
+        let pressed = std::time::Instant::now();
+        ctrl_w(&mut h).await;
+        h.until("the second tab to close", |h| {
+            !h.doc().addresses().contains(&second)
+        })
+        .await;
+        let took = pressed.elapsed();
+        assert!(
+            took < std::time::Duration::from_millis(1500),
+            "the tab took {took:?} to close"
+        );
+        h.until("the first tab", |h| {
+            h.focused_address().as_deref() == Some(first.as_str())
+        })
+        .await;
+    });
+}
+
+fn keys_command_loads(spelling: &str) -> bool {
+    let text = format!(
+        "[[keys.command]]\nkey = \"ctrl+w\"\ntype = \"keys\"\ncommand = {}\n",
+        toml_string(spelling)
+    );
+    let loaded = config::Config::parse(&text, std::path::Path::new("/"));
+    !loaded.config.keymap().keymap.commands().is_empty()
+}
+
+/// Whether vt types this key into a pane in every keyboard mode, and every modifier
+/// of it counts in at least one mode. Shift on a shifted character (`shift+!`) is
+/// already part of the character.
+fn encodable(combo: config::KeyCombo) -> bool {
+    // A control character is not a key on a keyboard: `ctrl+d` or `enter` names it.
+    // vt encodes most of them, but drops modifiers on some (`super+\u{0}`).
+    if matches!(combo.code, KeyCode::Char(c) if c.is_control()) {
+        return false;
+    }
+    let modes: [&[u8]; 3] = [b"", b"\x1b[=1u", b"\x1b[=31u"];
+    let bytes = |modifiers: KeyModifiers| {
+        modes
+            .iter()
+            .map(|mode| {
+                let mut t = vt::Terminal::new(10, 2, vt::Options::default()).expect("a terminal");
+                t.feed(mode);
+                t.key(&vt::typed_key(combo.code, modifiers))
+            })
+            .collect::<Vec<_>>()
+    };
+    let all = bytes(combo.modifiers);
+    if all.iter().any(Vec::is_empty) {
+        return false;
+    }
+    combo.modifiers.iter().all(|flag| {
+        let without = combo.modifiers.difference(flag);
+        let implied = vt::typed_key(combo.code, without).modifiers.contains(flag);
+        implied || bytes(without) != all
+    })
+}
+
+#[test]
+fn a_keys_command_loads_only_keys_that_vt_can_type() {
+    let mut keys: Vec<String> = (0x21u8..0x7f)
+        .map(|b| char::from(b).to_string())
+        .filter(|k| k != "+")
+        .collect();
+    keys.extend(["é", "ü"].map(String::from));
+    keys.extend((0u8..0x20).chain([0x7f]).map(|b| char::from(b).to_string()));
+    keys.extend(
+        [
+            "space",
+            "enter",
+            "return",
+            "esc",
+            "escape",
+            "tab",
+            "backspace",
+            "bs",
+            "left",
+            "right",
+            "up",
+            "down",
+            "minus",
+            "comma",
+            "period",
+            "slash",
+            "backslash",
+            "quote",
+            "double_quote",
+            "semicolon",
+            "colon",
+            "percent",
+            "ampersand",
+            "backtick",
+            "plus",
+        ]
+        .map(String::from),
+    );
+    keys.extend((0..=30).map(|n| format!("f{n}")));
+    let modifiers = [
+        "",
+        "shift+",
+        "ctrl+",
+        "alt+",
+        "super+",
+        "cmd+",
+        "hyper+",
+        "meta+",
+        "option+",
+        "ctrl+shift+",
+        "ctrl+alt+",
+        "alt+shift+",
+        "ctrl+super+",
+        "ctrl+hyper+",
+    ];
+    let mut spellings: Vec<String> = modifiers
+        .iter()
+        .flat_map(|m| keys.iter().map(move |k| format!("{m}{k}")))
+        .collect();
+    spellings.extend(["+", "ctrl++", "hyper++"].map(String::from));
+    let mut wrong = Vec::new();
+    let mut checked = 0;
+    for spelling in &spellings {
+        let Some(combo) = config::KeyCombo::parse(spelling) else {
+            continue;
+        };
+        checked += 1;
+        let (loads, types) = (keys_command_loads(spelling), encodable(combo));
+        if loads != types {
+            wrong.push(format!("{spelling}: loads {loads}, vt types it {types}"));
+        }
+    }
+    assert!(checked > 1500, "{checked}");
+    assert!(
+        wrong.is_empty(),
+        "{} of {checked}:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
 }

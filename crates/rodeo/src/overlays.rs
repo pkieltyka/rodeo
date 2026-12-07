@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use config::Action;
@@ -132,7 +133,7 @@ impl App {
                 } else {
                     Axis::Column
                 };
-                self.split_now(axis, None, false);
+                self.split_now(axis, None, BTreeMap::new(), false);
             }
             Pick::Zoom => {
                 self.focus_pane(&pane);

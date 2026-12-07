@@ -4,6 +4,7 @@
 )]
 
 use std::cell::RefCell;
+use std::fmt::Write as _;
 use std::future::Future;
 use std::io::Write;
 use std::path::PathBuf;
@@ -20,6 +21,23 @@ use rodeo::app::{App, HostInfo, Msg, Options};
 use rodeo::runtime::Runner;
 
 pub const WITHIN: Duration = Duration::from_secs(20);
+
+/// `text` as a TOML basic string, so a config can hold any command.
+pub fn toml_string(text: &str) -> String {
+    let mut out = String::from("\"");
+    for ch in text.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            ch if ch.is_control() => {
+                let _ = write!(out, "\\u{:04X}", u32::from(ch));
+            }
+            ch => out.push(ch),
+        }
+    }
+    out.push('"');
+    out
+}
 
 pub fn run<F: Future<Output = ()>>(test: impl FnOnce() -> F) {
     let runtime = tokio::runtime::Builder::new_current_thread()

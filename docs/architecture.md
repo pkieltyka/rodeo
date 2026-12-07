@@ -69,6 +69,7 @@ Library crates never depend on `rodeo`. Only `rodeo` does IO to the host termina
 - Order per key: popup, overlay, copy mode, mode handler (terminal, prefix, navigate, resize), then the focused pane. `config::Keymap` resolves keys to actions.
 - One `Action` enum covers every key bind action. `actions::run(action)` is the single place that changes view state, queues doc edits, or calls hc.
 - Mouse events go through the `Hits` from the last frame.
+- A `keys` custom command sends each key through `send_key`, the path of a typed key, after `vt::typed_key` turns the parsed key name into the event a keyboard makes. It never goes back through the keymap and never calls hc.
 
 ## Testing
 

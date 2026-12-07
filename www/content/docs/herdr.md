@@ -63,7 +63,7 @@ rodeo reads `[session]`, `[server]`, `[update]`, `remote.manage_ssh_config` and 
 - **The sidebar header** shows the `rodeo▍` wordmark in place of `spaces` or `machines`.
 - **Image paste** (<kbd>ctrl+v</kbd>) works in every pane, not only in remote ones.
 - **Clear pane** clears the screen that rodeo shows. The copy that `hc` keeps is not cleared, so a new rodeo can show the old text.
-- **Custom commands** get the `HERDR_ACTIVE_*` variables, but not `HERDR_SOCKET_PATH` or `HERDR_BIN_PATH`. They run on the machine of the focused space.
+- **Custom commands** get the `HERDR_ACTIVE_*` variables, but not `HERDR_SOCKET_PATH` or `HERDR_BIN_PATH`. They run on the machine of the focused space. `HERDR_ACTIVE_TERMINAL_ID` is new: the focused pane's `hc` terminal. `pane` and `popup` commands get the variables too. A new type, `keys`, types keys into the focused pane; Herdr TUI does not load a config that uses it.
 - **Sounds** are short chimes that rodeo makes itself, not Herdr's mp3 files. Your own mp3 files still work.
 - **Variables.** `RODEO_CONFIG_PATH` replaces `HERDR_CONFIG_PATH`, and `RODEO_DISABLE_SOUND` joins `HERDR_DISABLE_SOUND`. A nested rodeo is found with `HC_TERMINAL_ID`.
 - **Navigate mode** with more than one machine: <kbd>↑</kbd> and <kbd>↓</kbd> also stop on machine rows, and <kbd>←</kbd> <kbd>→</kbd> fold and show them. See [Machines](/docs/machines/).

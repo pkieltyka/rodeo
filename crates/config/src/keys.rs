@@ -162,6 +162,7 @@ pub enum CommandKind {
     Shell,
     Pane,
     Popup,
+    Keys,
     PluginAction,
 }
 
@@ -171,6 +172,7 @@ impl CommandKind {
             Self::Shell => "shell",
             Self::Pane => "pane",
             Self::Popup => "popup",
+            Self::Keys => "keys",
             Self::PluginAction => "plugin_action",
         }
     }

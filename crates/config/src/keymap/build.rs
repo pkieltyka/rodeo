@@ -334,6 +334,25 @@ impl Builder<'_> {
                 ));
                 continue;
             }
+            let keys = if config.kind == CommandKind::Keys {
+                match parse_keys(&config.command) {
+                    Ok(keys) => keys,
+                    Err(BadKey::Invalid(word)) => {
+                        self.note(format!(
+                            "invalid key in custom command: keys.command[{index}].command = {word:?}; disabling custom command"
+                        ));
+                        continue;
+                    }
+                    Err(BadKey::Untypeable(word)) => {
+                        self.note(format!(
+                            "unsupported key in custom command: keys.command[{index}].command = {word:?}; rodeo cannot type it into a pane; disabling custom command"
+                        ));
+                        continue;
+                    }
+                }
+            } else {
+                Vec::new()
+            };
             let field = format!("keys.command[{index}].key");
             let bindings = self.action(&field, config.key.values(), Source::User);
             if bindings.is_empty() {
@@ -356,6 +375,7 @@ impl Builder<'_> {
                 label,
                 command: config.command.clone(),
                 kind: config.kind,
+                keys,
                 description: config.description.clone(),
                 width: config.width.filter(|_| popup),
                 height: config.height.filter(|_| popup),
@@ -363,6 +383,23 @@ impl Builder<'_> {
         }
         commands
     }
+}
+
+enum BadKey<'a> {
+    Invalid(&'a str),
+    Untypeable(&'a str),
+}
+
+/// The keys of a `keys` command, or the first word that is not a key rodeo can type.
+fn parse_keys(command: &str) -> Result<Vec<KeyCombo>, BadKey<'_>> {
+    command
+        .split_whitespace()
+        .map(|word| match KeyCombo::parse(word) {
+            None => Err(BadKey::Invalid(word)),
+            Some(combo) if !combo.is_typeable() => Err(BadKey::Untypeable(word)),
+            Some(combo) => Ok(combo),
+        })
+        .collect()
 }
 
 fn parse_prefixes(keys: &KeysConfig) -> (Vec<KeyCombo>, Option<String>, Vec<String>) {

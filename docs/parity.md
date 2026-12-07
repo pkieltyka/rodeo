@@ -94,9 +94,10 @@ Every `[keys]` field, with Herdr's defaults and binding syntax (1.1 to 1.3: modi
 | `resize_pane_left` / `_down` / `_up` / `_right` | unset | match | Changes `size.weight` in the doc. |
 | `toggle_sidebar` | `prefix+b` | match | |
 | `[keys.indexed]` `tabs` / `workspaces` / `agents` | unset | match | Legacy modifier-only form. |
-| `[[keys.command]]` type `shell` | | match | Runs `/bin/sh -lc` on the focused space's machine with `machine.exec`, with `HERDR_ACTIVE_*` env. `HERDR_SOCKET_PATH` and `HERDR_BIN_PATH` are not set. |
-| `[[keys.command]]` type `pane` | | hc | A temporary zoomed pane with an hc terminal, closed when the command exits. |
-| `[[keys.command]]` type `popup` | | hc | An hc terminal in the popup overlay, with `width` and `height`. |
+| `[[keys.command]]` type `shell` | | match | Runs `/bin/sh -lc` on the focused space's machine with `machine.exec`, with `HERDR_ACTIVE_*` env. `HERDR_SOCKET_PATH` and `HERDR_BIN_PATH` are not set. Deliberate addition: `HERDR_ACTIVE_TERMINAL_ID`, the focused pane's hc terminal id on that machine (`t7`, also for a pane rodeo calls `vps/t7`), left out while the pane has no terminal. `HC_SOCKET` is not passed on, so `hc` in the command finds its core from the command's own environment; with a core picked only by `HC_SOCKET`, it can be a different core. |
+| `[[keys.command]]` type `pane` | | hc | A temporary zoomed pane with an hc terminal, closed when the command exits. Gets the same `HERDR_ACTIVE_*` env as `shell`, for the pane that had focus. |
+| `[[keys.command]]` type `popup` | | hc | An hc terminal in the popup overlay, with `width` and `height`. Gets the same `HERDR_ACTIVE_*` env as `shell`. |
+| `[[keys.command]]` type `keys` | | hc | Deliberate difference: rodeo only; a config that uses it does not load in Herdr TUI. `command` is key names, separated by spaces, in the syntax of `key`. rodeo types them into the focused pane like keys from the keyboard, over the attach stream, with no hc call. A name that does not parse, or a key rodeo cannot type into a pane (anything with `hyper`, a function key other than `f1` to `f24`), disables the command with a config diagnostic. |
 | `[[keys.command]]` type `plugin_action` | | dropped | No plugins. Shows a config diagnostic. |
 
 Fixed keys in overlays and fields: keybind help, Goto picker, settings, name dialogs, close confirm, worktree dialogs, context menu, global menu, text field editing keys, modal paste. Status: match for all, as listed in `herdr-keys-config.md` 1.8 to 1.10, except the settings integrations tab and onboarding (below).

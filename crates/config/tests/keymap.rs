@@ -1060,3 +1060,132 @@ fn machines_binding_moves_and_unbinds() {
     assert_eq!(unbound.resolve_prefix(ch('m')), PrefixKey::Drop);
     assert_eq!(unbound.resolve_navigate(ch('m'), false), None);
 }
+
+#[test]
+fn keys_commands_parse_their_key_names() {
+    let build =
+        build("[[keys.command]]\nkey = \"ctrl+w\"\ntype = \"keys\"\ncommand = \"ctrl+d enter\"\n");
+    assert!(build.diagnostics.is_empty(), "{:?}", build.diagnostics);
+    let commands = build.keymap.commands();
+    assert_eq!(commands.len(), 1);
+    assert_eq!(commands[0].kind, config::CommandKind::Keys);
+    assert_eq!(
+        commands[0].keys,
+        vec![
+            KeyCombo::new(KeyCode::Char('d'), CTRL),
+            KeyCombo::new(KeyCode::Enter, NONE),
+        ]
+    );
+    assert_eq!(
+        build.keymap.resolve_terminal(key(KeyCode::Char('w'), CTRL)),
+        Some(TerminalKey::Run(Action::Command(0)))
+    );
+    let shell = self::build("[[keys.command]]\nkey = \"ctrl+w\"\ncommand = \"ctrl+d\"\n");
+    assert_eq!(shell.keymap.commands()[0].keys, []);
+}
+
+#[test]
+fn a_keys_command_with_a_bad_key_is_disabled() {
+    let build = build(
+        "[[keys.command]]\nkey = \"ctrl+w\"\ntype = \"keys\"\ncommand = \"ctrl+d ctrl+nope\"\n",
+    );
+    assert_eq!(
+        build.diagnostics,
+        vec![
+            "invalid key in custom command: keys.command[0].command = \"ctrl+nope\"; disabling custom command"
+        ]
+    );
+    assert_eq!(build.keymap.commands(), []);
+    assert_eq!(
+        build.keymap.resolve_terminal(key(KeyCode::Char('w'), CTRL)),
+        None
+    );
+}
+
+#[test]
+fn a_bad_keys_command_leaves_its_key_to_the_next_command() {
+    let build = build(
+        "[[keys.command]]\nkey = \"ctrl+w\"\ntype = \"keys\"\ncommand = \"ctrl+nope\"\n\
+         [[keys.command]]\nkey = \"ctrl+w\"\ntype = \"keys\"\ncommand = \"ctrl+d\"\n",
+    );
+    assert_eq!(
+        build.diagnostics,
+        vec![
+            "invalid key in custom command: keys.command[0].command = \"ctrl+nope\"; disabling custom command"
+        ]
+    );
+    let commands = build.keymap.commands();
+    assert_eq!(commands.len(), 1);
+    assert_eq!(commands[0].index, 1);
+    assert_eq!(
+        build.keymap.resolve_terminal(key(KeyCode::Char('w'), CTRL)),
+        Some(TerminalKey::Run(Action::Command(1)))
+    );
+}
+
+#[test]
+fn a_keys_command_with_a_key_rodeo_cannot_type_leaves_its_key_to_the_next_command() {
+    for word in ["f26", "f0", "f25", "hyper+x", "ctrl+hyper+enter"] {
+        let build = build(&format!(
+            "[[keys.command]]\nkey = \"ctrl+w\"\ntype = \"keys\"\ncommand = \"{word} enter\"\n\
+             [[keys.command]]\nkey = \"ctrl+w\"\ntype = \"keys\"\ncommand = \"ctrl+d\"\n"
+        ));
+        assert_eq!(
+            build.diagnostics,
+            vec![format!(
+                "unsupported key in custom command: keys.command[0].command = \"{word}\"; rodeo cannot type it into a pane; disabling custom command"
+            )]
+        );
+        let commands = build.keymap.commands();
+        assert_eq!(commands.len(), 1, "{word}");
+        assert_eq!(commands[0].index, 1, "{word}");
+        assert_eq!(
+            build.keymap.resolve_terminal(key(KeyCode::Char('w'), CTRL)),
+            Some(TerminalKey::Run(Action::Command(1))),
+            "{word}"
+        );
+    }
+}
+
+#[test]
+fn a_keys_command_takes_function_keys_up_to_f24_and_super() {
+    let build = build(
+        "[[keys.command]]\nkey = \"ctrl+w\"\ntype = \"keys\"\ncommand = \"f1 f24 super+enter shift+f13\"\n",
+    );
+    assert!(build.diagnostics.is_empty(), "{:?}", build.diagnostics);
+    assert_eq!(build.keymap.commands()[0].keys.len(), 4);
+}
+
+#[test]
+fn a_keys_command_with_a_control_character_leaves_its_key_to_the_next_command() {
+    for word in ["\\u0000", "super+\\u0000", "\\u001b", "ctrl+\\u007F"] {
+        let build = build(&format!(
+            "[[keys.command]]\nkey = \"ctrl+w\"\ntype = \"keys\"\ncommand = \"{word}\"\n\
+             [[keys.command]]\nkey = \"ctrl+w\"\ntype = \"keys\"\ncommand = \"ctrl+space\"\n"
+        ));
+        assert_eq!(
+            build.diagnostics.len(),
+            1,
+            "{word}: {:?}",
+            build.diagnostics
+        );
+        assert!(
+            build.diagnostics[0].starts_with("unsupported key in custom command: keys.command[0]"),
+            "{word}: {:?}",
+            build.diagnostics
+        );
+        let commands = build.keymap.commands();
+        assert_eq!(commands.len(), 1, "{word}");
+        assert_eq!(commands[0].index, 1, "{word}");
+        assert_eq!(
+            commands[0].keys,
+            vec![KeyCombo::new(KeyCode::Char(' '), CTRL)],
+            "{word}"
+        );
+        assert_eq!(
+            build.keymap.resolve_terminal(key(KeyCode::Char('w'), CTRL)),
+            Some(TerminalKey::Run(Action::Command(1))),
+            "{word}"
+        );
+    }
+}
