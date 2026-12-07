@@ -135,6 +135,7 @@ jobs:
 
   r2:
     needs: release
+    if: github.repository == 'lukeed/rodeo' # lukeed's R2, tap and site; a fork stops at the GitHub release
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -180,6 +181,7 @@ jobs:
 
   homebrew:
     needs: r2
+    if: github.repository == 'lukeed/rodeo' # lukeed's R2, tap and site; a fork stops at the GitHub release
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: release
@@ -231,6 +233,7 @@ jobs:
   # The site goes out last, so it never names a release that installers cannot fetch yet.
   site:
     needs: homebrew
+    if: github.repository == 'lukeed/rodeo' # lukeed's R2, tap and site; a fork stops at the GitHub release
     permissions:
       contents: read
     uses: ./.github/workflows/www.yml
