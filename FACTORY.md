@@ -2,14 +2,14 @@
 
 ## Project
 
-rodeo is a terminal UI for herdr-core (`hc`) with the key binds and visible elements of Herdr TUI 0.9.5, sharing spaces, tabs and panes with the Herdr desktop app. It is for people who run coding agents in hc terminals. Rust workspace (`crates/`: rodeo, hc, doc, config, vt; libghostty-vt built with zig 0.15), tools pinned in `mise.toml`. Read `AGENTS.md` and the docs it names before changing design, the app crate or user-visible features. hc owns every program; rodeo owns only the UI. Tests run against an isolated hc core and never touch the user's own terminals.
+rodeo is a terminal UI for herdr-core (`hc`) with the key binds and visible elements of Herdr TUI 0.9.5, sharing spaces, tabs and panes with the Herdr desktop app. It is for people who run coding agents in hc terminals. Rust workspace (`crates/`: rodeo, hc, doc, config, vt; libghostty-vt built with zig 0.15), tools pinned in `mise.toml` (upstream's setup; mise is not installed on this machine). Read `AGENTS.md` and the docs it names before changing design, the app crate or user-visible features. hc owns every program; rodeo owns only the UI. Tests run against an isolated hc core and never touch the user's own terminals.
 
-Done means all of these pass:
+Done means all of these pass. libghostty-vt-sys needs zig 0.15.2 and the zig on PATH is newer, so cargo commands that build it run inside `nix shell nixpkgs#zig_0_15 -c` (`make build` does this itself). Run builds and tests outside the Claude sandbox: they need hc's socket and zig's cache. Unset `NO_COLOR` for tests: four ANSI tests fail with it set.
 
 - Format: `cargo fmt --all --check`
-- Lint: `cargo clippy --workspace --all-targets --locked -- -D warnings` and `jactionlint`
-- Type check: covered by clippy (`cargo check --workspace --all-targets --locked` alone for a quick pass)
-- Tests: `mise run test` (`mbx nextest run`); `mise run check` runs fmt, clippy, actionlint and tests together
+- Lint: `nix shell nixpkgs#zig_0_15 -c cargo clippy --workspace --all-targets --locked -- -D warnings`; `jactionlint` when a workflow under `.github/` changes
+- Type check: covered by clippy (`cargo check` under the same `nix shell` alone for a quick pass)
+- Tests: `env -u NO_COLOR nix shell nixpkgs#zig_0_15 -c cargo test --workspace --locked` (each suite starts its own isolated hc core; some need `tmux`). Where mise and mbx are installed, `mise run check` runs the same checks with nextest.
 - End to end: `make build`, then run `./bin/rodeo` against an isolated hc session (`make run ARGS="--session <scratch>"`) in a real terminal and exercise the changed feature; `docs/parity.md` stays accurate.
 
 ## Tasks
@@ -81,7 +81,7 @@ Reviews run in two lanes. A ticket integrates only after both reviewers approve 
 
 ## Pull requests
 
-Work reaches main only through a pull request on GitHub, repository pkieltyka/rodeo (the `origin` remote; never push to or open PRs on `upstream`). Ticket branches are `<user>/<ticket>`; the team merges only by squash merge. CI: the `ci` workflow (lint and test) runs on pull requests when Actions are enabled on the fork; until it reports, a full local `mise run check` pass on the PR head is the required check. The task record links its PR and closes only after a confirmed merge.
+Work reaches main only through a pull request on GitHub, repository pkieltyka/rodeo (the `origin` remote; never push to or open PRs on `upstream`). Ticket branches are `<user>/<ticket>`; the team merges only by squash merge. CI: the `ci` workflow (lint and test) runs on pull requests when Actions are enabled on the fork; until it reports, a full local pass of the Done checks on the PR head is the required check. The task record links its PR and closes only after a confirmed merge.
 Run from the checkout. Learn the commands with `gh pr --help`; check access with `gh auth status`.
 
 The owner permits the operator to publish ticket branches and open pull requests.
