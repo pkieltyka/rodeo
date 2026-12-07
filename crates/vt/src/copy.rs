@@ -61,6 +61,11 @@ impl CopyMode {
         self.mark.is_some()
     }
 
+    /// Drops the selection mark and keeps the cursor and search.
+    pub fn clear_selection(&mut self) {
+        self.mark = None;
+    }
+
     pub fn selection<G: Grid + ?Sized>(&self, grid: &G) -> Option<Selection> {
         match self.mark? {
             Mark::Char(anchor) => Some(Selection::new(anchor, self.cursor, SelectionKind::Char)),

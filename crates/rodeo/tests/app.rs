@@ -483,6 +483,306 @@ fn copy_mode_selects_and_copies() {
     });
 }
 
+/// The screen cell where `text` starts a line of the focused pane.
+fn line_start(h: &mut Harness, text: &str) -> (u16, u16) {
+    h.screen();
+    let content = h.app().hits.panes.first().expect("a pane").content;
+    let buffer = h.runner.terminal.backend().buffer().clone();
+    for y in content.y..content.bottom() {
+        let row: String = (content.x..content.right())
+            .map(|x| buffer[(x, y)].symbol())
+            .collect();
+        if row.starts_with(text) {
+            return (content.x, y);
+        }
+    }
+    panic!("no line starts with {text:?}\n{}", h.drawn());
+}
+
+/// The cells of row `y` from `x` that have the selection style.
+fn selected_cells(h: &mut Harness, x: u16, y: u16, len: u16) -> Vec<bool> {
+    h.screen();
+    let style = rodeo::render::selection_style(h.app());
+    let buffer = h.runner.terminal.backend().buffer();
+    (x..x + len)
+        .map(|x| buffer[(x, y)].bg == style.bg.expect("a selection bg"))
+        .collect()
+}
+
+async fn copy_mode_on(h: &mut Harness, text: &str) -> (u16, u16) {
+    h.typed(&format!("echo {text}\r")).await;
+    h.until("the output", |h| h.screen().matches(text).count() >= 2)
+        .await;
+    h.prefix(KeyCode::Char('['), KeyModifiers::NONE).await;
+    assert_eq!(h.app().view.mode, Mode::Copy);
+    line_start(h, text)
+}
+
+#[test]
+fn a_mouse_drag_in_copy_mode_is_highlighted_and_copied() {
+    run(|| async {
+        let mut h = Harness::start().await;
+        h.ready().await;
+        let (x, y) = copy_mode_on(&mut h, "drag-me-please").await;
+        h.mouse(MouseEventKind::Down(MouseButton::Left), x, y).await;
+        h.mouse(MouseEventKind::Drag(MouseButton::Left), x + 6, y)
+            .await;
+        assert_eq!(
+            selected_cells(&mut h, x, y, 9),
+            [true, true, true, true, true, true, true, false, false],
+            "{}",
+            h.drawn()
+        );
+        h.mouse(MouseEventKind::Up(MouseButton::Left), x + 6, y)
+            .await;
+        assert_eq!(h.app().view.mode, Mode::Copy);
+        assert_eq!(selected_cells(&mut h, x, y, 9), [false; 9]);
+        h.until("the copied toast", |h| {
+            h.screen().contains("copied to clipboard")
+        })
+        .await;
+        let expected = base64_of("drag-me");
+        assert!(
+            h.host_output()
+                .contains(&format!("\x1b]52;c;{expected}\x07")),
+            "{:?}",
+            h.host_output()
+        );
+    });
+}
+
+#[test]
+fn y_in_copy_mode_copies_a_kept_mouse_selection() {
+    run(|| async {
+        let mut h = Harness::with_config("[ui]\ncopy_on_select = false\n").await;
+        h.ready().await;
+        let (x, y) = copy_mode_on(&mut h, "keep-me-please").await;
+        h.press(KeyCode::Char('v'), KeyModifiers::NONE).await;
+        h.mouse(MouseEventKind::Down(MouseButton::Left), x + 5, y)
+            .await;
+        h.mouse(MouseEventKind::Drag(MouseButton::Left), x + 6, y)
+            .await;
+        h.mouse(MouseEventKind::Up(MouseButton::Left), x + 6, y)
+            .await;
+        assert_eq!(
+            selected_cells(&mut h, x, y, 8),
+            [false, false, false, false, false, true, true, false],
+            "{}",
+            h.drawn()
+        );
+        h.press(KeyCode::Char('y'), KeyModifiers::NONE).await;
+        assert_eq!(h.app().view.mode, Mode::Terminal);
+        h.until("the copied toast", |h| {
+            h.screen().contains("copied to clipboard")
+        })
+        .await;
+        let expected = base64_of("me");
+        assert!(
+            h.host_output()
+                .contains(&format!("\x1b]52;c;{expected}\x07")),
+            "{:?}",
+            h.host_output()
+        );
+        assert!(h.app().view.selection.is_none());
+    });
+}
+
+#[test]
+fn a_mouse_drag_in_copy_mode_replaces_a_key_selection() {
+    run(|| async {
+        let mut h = Harness::start().await;
+        h.ready().await;
+        let (x, y) = copy_mode_on(&mut h, "old-mark-please").await;
+        h.press(KeyCode::Char('k'), KeyModifiers::NONE).await;
+        h.press(KeyCode::Char('0'), KeyModifiers::NONE).await;
+        h.press(KeyCode::Char('v'), KeyModifiers::NONE).await;
+        h.press(KeyCode::Char('l'), KeyModifiers::NONE).await;
+        assert_eq!(selected_cells(&mut h, x, y, 3), [true, false, false]);
+        h.mouse(MouseEventKind::Down(MouseButton::Left), x + 9, y)
+            .await;
+        h.mouse(MouseEventKind::Drag(MouseButton::Left), x + 14, y)
+            .await;
+        assert_eq!(
+            selected_cells(&mut h, x, y, 16),
+            [
+                false, false, false, false, false, false, false, false, false, true, true, true,
+                true, true, true, false
+            ],
+            "only the drag shows\n{}",
+            h.drawn()
+        );
+        h.mouse(MouseEventKind::Up(MouseButton::Left), x + 14, y)
+            .await;
+        h.until("the copied toast", |h| {
+            h.screen().contains("copied to clipboard")
+        })
+        .await;
+        assert_eq!(
+            selected_cells(&mut h, x, y, 16),
+            [false; 16],
+            "the old mark does not come back\n{}",
+            h.drawn()
+        );
+        let copy = h.app().view.copy.as_ref().expect("still in copy mode");
+        assert!(!copy.mode.is_selecting());
+        h.press(KeyCode::Char('l'), KeyModifiers::NONE).await;
+        assert_eq!(selected_cells(&mut h, x, y, 16), [false; 16]);
+        h.press(KeyCode::Char('y'), KeyModifiers::NONE).await;
+        assert_eq!(h.app().view.mode, Mode::Terminal);
+        assert!(
+            !h.host_output()
+                .contains(&format!("\x1b]52;c;{}\x07", base64_of("ol"))),
+            "{:?}",
+            h.host_output()
+        );
+    });
+}
+
+#[test]
+fn a_copy_mode_key_selection_ends_a_held_mouse_drag() {
+    run(|| async {
+        let mut h = Harness::with_config("[ui]\ncopy_on_select = false\n").await;
+        h.ready().await;
+        let (x, y) = copy_mode_on(&mut h, "held-me-please").await;
+        h.press(KeyCode::Char('k'), KeyModifiers::NONE).await;
+        h.press(KeyCode::Char('0'), KeyModifiers::NONE).await;
+        h.mouse(MouseEventKind::Down(MouseButton::Left), x + 5, y)
+            .await;
+        h.mouse(MouseEventKind::Drag(MouseButton::Left), x + 6, y)
+            .await;
+        h.press(KeyCode::Char('v'), KeyModifiers::NONE).await;
+        h.press(KeyCode::Char('l'), KeyModifiers::NONE).await;
+        h.mouse(MouseEventKind::Up(MouseButton::Left), x + 6, y)
+            .await;
+        assert!(
+            h.app().view.selection.is_none(),
+            "the release brings nothing back"
+        );
+        assert!(h.app().view.drag.is_none());
+        assert_eq!(selected_cells(&mut h, x, y, 7)[..2], [true, false]);
+        h.press(KeyCode::Char('y'), KeyModifiers::NONE).await;
+        h.until("the copied toast", |h| {
+            h.screen().contains("copied to clipboard")
+        })
+        .await;
+        let output = h.host_output();
+        assert!(
+            output.contains(&format!("\x1b]52;c;{}\x07", base64_of("he"))),
+            "{output:?}"
+        );
+        assert!(
+            !output.contains(&format!("\x1b]52;c;{}\x07", base64_of("me"))),
+            "{output:?}"
+        );
+    });
+}
+
+#[test]
+fn leaving_copy_mode_during_a_drag_copies_nothing() {
+    run(|| async {
+        let mut h = Harness::start().await;
+        h.ready().await;
+        let (x, y) = copy_mode_on(&mut h, "quit-me-please").await;
+        h.mouse(MouseEventKind::Down(MouseButton::Left), x, y).await;
+        h.mouse(MouseEventKind::Drag(MouseButton::Left), x + 3, y)
+            .await;
+        h.press(KeyCode::Char('q'), KeyModifiers::NONE).await;
+        assert_eq!(h.app().view.mode, Mode::Terminal);
+        h.mouse(MouseEventKind::Up(MouseButton::Left), x + 3, y)
+            .await;
+        h.settle().await;
+        assert!(h.app().view.selection.is_none());
+        let output = h.host_output();
+        assert!(!output.contains("\x1b]52;"), "{output:?}");
+        assert!(!h.screen().contains("copied to clipboard"));
+    });
+}
+
+#[test]
+fn a_copy_mode_key_selection_replaces_a_mouse_selection() {
+    run(|| async {
+        let mut h = Harness::with_config("[ui]\ncopy_on_select = false\n").await;
+        h.ready().await;
+        let (x, y) = copy_mode_on(&mut h, "swap-me-please").await;
+        h.mouse(MouseEventKind::Down(MouseButton::Left), x + 5, y)
+            .await;
+        h.mouse(MouseEventKind::Drag(MouseButton::Left), x + 6, y)
+            .await;
+        h.mouse(MouseEventKind::Up(MouseButton::Left), x + 6, y)
+            .await;
+        h.press(KeyCode::Char('k'), KeyModifiers::NONE).await;
+        h.press(KeyCode::Char('0'), KeyModifiers::NONE).await;
+        assert!(h.app().view.selection.is_some(), "a motion keeps it");
+        h.press(KeyCode::Char('v'), KeyModifiers::NONE).await;
+        h.press(KeyCode::Char('l'), KeyModifiers::NONE).await;
+        assert!(h.app().view.selection.is_none());
+        h.press(KeyCode::Char('y'), KeyModifiers::NONE).await;
+        h.until("the copied toast", |h| {
+            h.screen().contains("copied to clipboard")
+        })
+        .await;
+        let expected = base64_of("sw");
+        assert!(
+            h.host_output()
+                .contains(&format!("\x1b]52;c;{expected}\x07")),
+            "{:?}",
+            h.host_output()
+        );
+    });
+}
+
+#[test]
+fn copy_mode_keys_highlight_the_selection() {
+    run(|| async {
+        let mut h = Harness::start().await;
+        h.ready().await;
+        let (x, y) = copy_mode_on(&mut h, "mark-me-please").await;
+        h.press(KeyCode::Char('k'), KeyModifiers::NONE).await;
+        h.press(KeyCode::Char('0'), KeyModifiers::NONE).await;
+        h.press(KeyCode::Char('v'), KeyModifiers::NONE).await;
+        for _ in 0..3 {
+            h.press(KeyCode::Char('l'), KeyModifiers::NONE).await;
+        }
+        let cells = selected_cells(&mut h, x, y, 6);
+        assert_eq!(
+            cells,
+            [true, true, true, false, false, false],
+            "the cursor cell keeps the accent\n{}",
+            h.drawn()
+        );
+        let cursor = h.runner.terminal.backend().buffer()[(x + 3, y)].bg;
+        assert_eq!(
+            cursor,
+            h.app().palette.accent,
+            "the copy cursor stays visible"
+        );
+    });
+}
+
+#[test]
+fn a_mouse_drag_outside_copy_mode_is_still_highlighted() {
+    run(|| async {
+        let mut h = Harness::with_config("[ui]\ncopy_on_select = false\n").await;
+        h.ready().await;
+        h.typed("echo plain-drag-please\r").await;
+        h.until("the output", |h| {
+            h.screen().matches("plain-drag-please").count() >= 2
+        })
+        .await;
+        let (x, y) = line_start(&mut h, "plain-drag-please");
+        h.mouse(MouseEventKind::Down(MouseButton::Left), x, y).await;
+        h.mouse(MouseEventKind::Drag(MouseButton::Left), x + 4, y)
+            .await;
+        h.mouse(MouseEventKind::Up(MouseButton::Left), x + 4, y)
+            .await;
+        assert_eq!(h.app().view.mode, Mode::Terminal);
+        assert_eq!(
+            selected_cells(&mut h, x, y, 6),
+            [true, true, true, true, true, false]
+        );
+    });
+}
+
 fn base64_of(text: &str) -> String {
     use base64::Engine;
     base64::engine::general_purpose::STANDARD.encode(text)

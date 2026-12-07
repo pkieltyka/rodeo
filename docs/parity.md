@@ -124,7 +124,7 @@ Fixed keys in overlays and fields: keybind help, Goto picker, settings, name dia
 | Pane border title (manual name, else agent label when `show_agent_labels_on_pane_borders`) | match | |
 | Zoom display | match | |
 | Pane scrollbar | match | |
-| Selection highlight, copy mode cursor and search highlights | match | |
+| Selection highlight, copy mode cursor and search highlights | match | One selection is drawn in both modes: a mouse drag in copy mode shows and copies as it does outside copy mode, and draws over the copy-mode selection until a copy-mode key moves or starts a selection. `y` or `enter` copies a kept mouse selection first (`copy_on_select = false`). A mouse press that starts a selection in copy mode drops the copy-mode selection, so its release or copy never brings the older one back. Small difference: Herdr keeps that copy-mode mark hidden and shows it again at the next copy-mode motion; rodeo drops it. |
 | Link hover and click (OSC 8 and detected URLs) | match | |
 | Popup pane (custom command `popup`) | hc | Also shows a child terminal without a pane (see Sub-agents); that popup only detaches on close. |
 | Copy feedback toast ("copied") | match | |

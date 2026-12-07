@@ -176,6 +176,11 @@ impl App {
             }
             return;
         }
+        // A mouse selection replaces the copy-mode one, so one selection is live:
+        // its release or copy must not bring back an older copy-mode mark.
+        if let Some(copy) = self.view.copy.as_mut().filter(|c| c.address == address) {
+            copy.mode.clear_selection();
+        }
         let now = Instant::now();
         let double = self.view.click.is_some_and(|c| {
             c.target == ClickTarget::Pane

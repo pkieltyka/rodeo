@@ -202,24 +202,33 @@ fn terminal(
     let p = &app.palette;
     let mut highlights = Vec::new();
     let copy = app.view.copy.as_ref().filter(|c| c.address == address);
-    if let Some(copy) = copy {
-        if let Some(search) = copy.mode.search() {
-            for found in term.visible_matches(&search.query) {
-                highlights.push(Highlight {
-                    start: found.start,
-                    end: found.end,
-                    style: Style::new().fg(p.text).bg(p.surface1),
-                });
-            }
-        }
-        if let Some(selection) = copy.mode.selection(term) {
-            let (start, end) = term.selection_bounds(&selection);
+    if let Some(search) = copy.and_then(|c| c.mode.search()) {
+        for found in term.visible_matches(&search.query) {
             highlights.push(Highlight {
-                start,
-                end,
-                style: selection_style(app),
+                start: found.start,
+                end: found.end,
+                style: Style::new().fg(p.text).bg(p.surface1),
             });
         }
+    }
+    // A mouse selection shows in copy mode too, over the copy-mode selection, as
+    // Herdr draws its one selection in both modes (composition.rs:349-414).
+    let selection = app
+        .view
+        .selection
+        .as_ref()
+        .filter(|s| s.address == address && s.visible)
+        .map(|s| s.selection)
+        .or_else(|| copy.and_then(|c| c.mode.selection(term)));
+    if let Some(selection) = selection {
+        let (start, end) = term.selection_bounds(&selection);
+        highlights.push(Highlight {
+            start,
+            end,
+            style: selection_style(app),
+        });
+    }
+    if let Some(copy) = copy {
         if let Some(current) = copy.mode.search().and_then(|s| s.current) {
             highlights.push(Highlight {
                 start: current.start,
@@ -238,18 +247,6 @@ fn terminal(
                 .fg(contrast(p))
                 .bg(p.accent)
                 .add_modifier(Modifier::BOLD),
-        });
-    } else if let Some(selection) = app
-        .view
-        .selection
-        .as_ref()
-        .filter(|s| s.address == address && s.visible)
-    {
-        let (start, end) = term.selection_bounds(&selection.selection);
-        highlights.push(Highlight {
-            start,
-            end,
-            style: selection_style(app),
         });
     }
     highlights.extend(app.hover_highlight(address));
