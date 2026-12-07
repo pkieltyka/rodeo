@@ -1,0 +1,31 @@
+# The project's suggested formation: Small team + frontend-dev, shared checkout, on claude and codex.
+# factory.py init copies it to your own factory.toml (not committed).
+
+[operator]
+name = "operator"
+notes = "Coordinates the team, assigns tasks, keeps the GitHub Issues tracker, publishes and squash-merges reviewed PRs."
+
+[members.lead-dev]
+harness = "claude"
+model = "claude-opus-5-5"
+thinking = "high"
+notes = "Plans and builds core work: the hc client, doc sync, attach, config and state crates. Writes a short plan for nontrivial tickets."
+
+[members.frontend-dev]
+harness = "claude"
+model = "claude-opus-5-5"
+thinking = "high"
+notes = "Builds user-visible TUI work (rendering, key binds, menus, parity with Herdr TUI 0.9.5) and exercises it in a real terminal against an isolated hc core."
+
+[members.reviewer]
+harness = "codex"
+model = "gpt-6.1-terra"
+thinking = "high"
+notes = "Fast lane: reviews every plan and change from both Claude developers, with its own reading plus the `codex review` CLI. Checks correctness, docs/parity.md accuracy and tests run against an isolated hc core."
+
+[members.reviewer-2]
+role = "reviewer"
+harness = "codex"
+model = "gpt-6-luna"
+thinking = "medium"
+notes = "Deep lane: runs the local codegenie CLI in the background on each committed PR head with --context, preempts a run when a new head outdates it, and verifies codegenie's findings before its verdict."
