@@ -179,15 +179,19 @@ fn ctrl_v_without_an_image_reaches_the_pane() {
         h.ready().await;
         let root = h.core.root().to_path_buf();
         fake_clipboard(&mut h, false);
-        h.typed("stty raw -echo; head -c1 | od -An -tx1 > key.txt; stty sane\r")
-            .await;
-        h.settle().await;
+        h.typed(
+            "stty raw -echo; echo raw-$((4+5)); head -c1 | od -An -tx1 > key.txt; stty sane; echo sane-$((4+6))\r",
+        )
+        .await;
+        h.until("raw mode", |h| h.screen().contains("raw-9")).await;
         h.press(KeyCode::Char('v'), KeyModifiers::CONTROL).await;
         let text = until_file(&mut h, &root.join("key.txt"), "the key byte", |t| {
             !t.trim().is_empty()
         })
         .await;
         assert_eq!(text.trim(), "16");
+        h.until("canonical mode again", |h| h.screen().contains("sane-10"))
+            .await;
     });
 }
 
