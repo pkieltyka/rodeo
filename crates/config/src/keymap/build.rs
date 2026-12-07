@@ -337,9 +337,15 @@ impl Builder<'_> {
             let keys = if config.kind == CommandKind::Keys {
                 match parse_keys(&config.command) {
                     Ok(keys) => keys,
-                    Err(word) => {
+                    Err(BadKey::Invalid(word)) => {
                         self.note(format!(
                             "invalid key in custom command: keys.command[{index}].command = {word:?}; disabling custom command"
+                        ));
+                        continue;
+                    }
+                    Err(BadKey::Untypeable(word)) => {
+                        self.note(format!(
+                            "unsupported key in custom command: keys.command[{index}].command = {word:?}; rodeo cannot type it into a pane; disabling custom command"
                         ));
                         continue;
                     }
@@ -379,11 +385,20 @@ impl Builder<'_> {
     }
 }
 
-/// The key names of a `keys` command, or the first word that is not one.
-fn parse_keys(command: &str) -> Result<Vec<KeyCombo>, &str> {
+enum BadKey<'a> {
+    Invalid(&'a str),
+    Untypeable(&'a str),
+}
+
+/// The keys of a `keys` command, or the first word that is not a key rodeo can type.
+fn parse_keys(command: &str) -> Result<Vec<KeyCombo>, BadKey<'_>> {
     command
         .split_whitespace()
-        .map(|word| KeyCombo::parse(word).ok_or(word))
+        .map(|word| match KeyCombo::parse(word) {
+            None => Err(BadKey::Invalid(word)),
+            Some(combo) if !combo.is_typeable() => Err(BadKey::Untypeable(word)),
+            Some(combo) => Ok(combo),
+        })
         .collect()
 }
 

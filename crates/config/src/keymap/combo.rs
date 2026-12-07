@@ -98,6 +98,16 @@ impl KeyCombo {
         }
     }
 
+    /// Whether rodeo can type this key into a pane in every keyboard mode. The encoder
+    /// has no hyper or meta, and legacy mode has only f1 to f24.
+    pub fn is_typeable(self) -> bool {
+        let function_key = matches!(self.code, KeyCode::F(n) if !(1..=24).contains(&n));
+        !function_key
+            && !self
+                .modifiers
+                .intersects(KeyModifiers::HYPER | KeyModifiers::META)
+    }
+
     pub fn is_unmodified_printable(self) -> bool {
         matches!(self.code, KeyCode::Char(ch) if !ch.is_control())
             && self.modifiers.difference(KeyModifiers::SHIFT).is_empty()

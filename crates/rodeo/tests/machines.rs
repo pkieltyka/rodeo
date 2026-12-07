@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::rc::Rc;
 
-use common::{Harness, run};
+use common::{Harness, run, toml_string};
 use crossterm::event::{KeyCode, KeyModifiers};
 use rodeo::overlay::Kind;
 
@@ -1003,9 +1003,13 @@ fn a_command_on_a_machine_gets_that_machines_terminal_id() {
             .await
             .expect("a label only the box terminal has");
         let root = h.core.root().to_path_buf();
-        let hc = h.core.bin().display().to_string();
+        let hc = rodeo::clipboard::shell_quote(&h.core.bin().display().to_string());
+        let command = format!(
+            "printf '%s\\n' \"$HERDR_ACTIVE_TERMINAL_ID\" > \"$HOME/box-id.txt\"; {hc} get \"$HERDR_ACTIVE_TERMINAL_ID\" --json > \"$HOME/box-get.txt\""
+        );
         let config = format!(
-            "[[keys.command]]\nkey = \"ctrl+w\"\ncommand = '''printf '%s\\n' \"$HERDR_ACTIVE_TERMINAL_ID\" > \"$HOME/box-id.txt\"; {hc} get \"$HERDR_ACTIVE_TERMINAL_ID\" --json > \"$HOME/box-get.txt\"'''\n"
+            "[[keys.command]]\nkey = \"ctrl+w\"\ncommand = {}\n",
+            toml_string(&command)
         );
         std::fs::write(&h.config_path, config).expect("a config");
         h.app_mut().reload_config();

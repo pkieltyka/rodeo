@@ -186,4 +186,4 @@ type = "keys"
 command = "ctrl+d"
 ```
 
-At an empty shell prompt, this closes the pane, and the tab when it was the last pane. Herdr TUI does not know the `keys` type, so it does not load a config that uses it.
+At an empty shell prompt, this closes the pane, and the tab when it was the last pane. Keys with `hyper`, and function keys past `f24`, cannot be typed into a pane: rodeo turns such a command off, and `rodeo config check` says why. Herdr TUI does not know the `keys` type, so it does not load a config that uses it.

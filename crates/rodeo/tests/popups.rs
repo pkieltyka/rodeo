@@ -3,7 +3,7 @@ mod common;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use common::{Harness, run};
+use common::{Harness, run, toml_string};
 use crossterm::event::{
     Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
@@ -339,7 +339,8 @@ fn ctrl_w_runs(h: &mut Harness, kind: &str, command: &str) {
     bind(
         h,
         &format!(
-            "[[keys.command]]\nkey = \"ctrl+w\"\ntype = \"{kind}\"\ncommand = '''{command}'''\n"
+            "[[keys.command]]\nkey = \"ctrl+w\"\ntype = \"{kind}\"\ncommand = {}\n",
+            toml_string(command)
         ),
     );
 }
@@ -477,7 +478,7 @@ fn one_hc_keys_call_closes_the_focused_tab() {
         let mut h = Harness::start().await;
         h.ready().await;
         let first = h.focused_address().expect("a first pane");
-        let hc = h.core.bin().display().to_string();
+        let hc = rodeo::clipboard::shell_quote(&h.core.bin().display().to_string());
         ctrl_w_runs(
             &mut h,
             "shell",
@@ -543,4 +544,119 @@ fn a_keys_command_closes_a_tab_right_after_typing() {
         })
         .await;
     });
+}
+
+fn keys_command_loads(spelling: &str) -> bool {
+    let text = format!(
+        "[[keys.command]]\nkey = \"ctrl+w\"\ntype = \"keys\"\ncommand = {}\n",
+        toml_string(spelling)
+    );
+    let loaded = config::Config::parse(&text, std::path::Path::new("/"));
+    !loaded.config.keymap().keymap.commands().is_empty()
+}
+
+/// Whether vt types this key into a pane in every keyboard mode, and every modifier
+/// of it counts in at least one mode. Shift on a shifted character (`shift+!`) is
+/// already part of the character.
+fn encodable(combo: config::KeyCombo) -> bool {
+    let modes: [&[u8]; 3] = [b"", b"\x1b[=1u", b"\x1b[=31u"];
+    let bytes = |modifiers: KeyModifiers| {
+        modes
+            .iter()
+            .map(|mode| {
+                let mut t = vt::Terminal::new(10, 2, vt::Options::default()).expect("a terminal");
+                t.feed(mode);
+                t.key(&vt::typed_key(combo.code, modifiers))
+            })
+            .collect::<Vec<_>>()
+    };
+    let all = bytes(combo.modifiers);
+    if all.iter().any(Vec::is_empty) {
+        return false;
+    }
+    combo.modifiers.iter().all(|flag| {
+        let without = combo.modifiers.difference(flag);
+        let implied = vt::typed_key(combo.code, without).modifiers.contains(flag);
+        implied || bytes(without) != all
+    })
+}
+
+#[test]
+fn a_keys_command_loads_only_keys_that_vt_can_type() {
+    let mut keys: Vec<String> = (0x21u8..0x7f)
+        .map(|b| char::from(b).to_string())
+        .filter(|k| k != "+")
+        .collect();
+    keys.extend(["é", "ü"].map(String::from));
+    keys.extend(
+        [
+            "space",
+            "enter",
+            "return",
+            "esc",
+            "escape",
+            "tab",
+            "backspace",
+            "bs",
+            "left",
+            "right",
+            "up",
+            "down",
+            "minus",
+            "comma",
+            "period",
+            "slash",
+            "backslash",
+            "quote",
+            "double_quote",
+            "semicolon",
+            "colon",
+            "percent",
+            "ampersand",
+            "backtick",
+            "plus",
+        ]
+        .map(String::from),
+    );
+    keys.extend((0..=30).map(|n| format!("f{n}")));
+    let modifiers = [
+        "",
+        "shift+",
+        "ctrl+",
+        "alt+",
+        "super+",
+        "cmd+",
+        "hyper+",
+        "meta+",
+        "option+",
+        "ctrl+shift+",
+        "ctrl+alt+",
+        "alt+shift+",
+        "ctrl+super+",
+        "ctrl+hyper+",
+    ];
+    let mut spellings: Vec<String> = modifiers
+        .iter()
+        .flat_map(|m| keys.iter().map(move |k| format!("{m}{k}")))
+        .collect();
+    spellings.extend(["+", "ctrl++", "hyper++"].map(String::from));
+    let mut wrong = Vec::new();
+    let mut checked = 0;
+    for spelling in &spellings {
+        let Some(combo) = config::KeyCombo::parse(spelling) else {
+            continue;
+        };
+        checked += 1;
+        let (loads, types) = (keys_command_loads(spelling), encodable(combo));
+        if loads != types {
+            wrong.push(format!("{spelling}: loads {loads}, vt types it {types}"));
+        }
+    }
+    assert!(checked > 1500, "{checked}");
+    assert!(
+        wrong.is_empty(),
+        "{} of {checked}:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
 }

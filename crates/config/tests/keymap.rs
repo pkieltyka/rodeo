@@ -1122,3 +1122,36 @@ fn a_bad_keys_command_leaves_its_key_to_the_next_command() {
         Some(TerminalKey::Run(Action::Command(1)))
     );
 }
+
+#[test]
+fn a_keys_command_with_a_key_rodeo_cannot_type_leaves_its_key_to_the_next_command() {
+    for word in ["f26", "f0", "f25", "hyper+x", "ctrl+hyper+enter"] {
+        let build = build(&format!(
+            "[[keys.command]]\nkey = \"ctrl+w\"\ntype = \"keys\"\ncommand = \"{word} enter\"\n\
+             [[keys.command]]\nkey = \"ctrl+w\"\ntype = \"keys\"\ncommand = \"ctrl+d\"\n"
+        ));
+        assert_eq!(
+            build.diagnostics,
+            vec![format!(
+                "unsupported key in custom command: keys.command[0].command = \"{word}\"; rodeo cannot type it into a pane; disabling custom command"
+            )]
+        );
+        let commands = build.keymap.commands();
+        assert_eq!(commands.len(), 1, "{word}");
+        assert_eq!(commands[0].index, 1, "{word}");
+        assert_eq!(
+            build.keymap.resolve_terminal(key(KeyCode::Char('w'), CTRL)),
+            Some(TerminalKey::Run(Action::Command(1))),
+            "{word}"
+        );
+    }
+}
+
+#[test]
+fn a_keys_command_takes_function_keys_up_to_f24_and_super() {
+    let build = build(
+        "[[keys.command]]\nkey = \"ctrl+w\"\ntype = \"keys\"\ncommand = \"f1 f24 super+enter shift+f13\"\n",
+    );
+    assert!(build.diagnostics.is_empty(), "{:?}", build.diagnostics);
+    assert_eq!(build.keymap.commands()[0].keys.len(), 4);
+}
