@@ -1,0 +1,93 @@
+# An example rodeo config (~/.config/rodeo/config.toml), the one this fork's owner uses daily.
+# Copy it to ~/.config/rodeo/config.toml, then run `rodeo config check`. Reload a running rodeo
+# with prefix then shift+r.
+#
+# The idea: Alt is the main modifier for moving around (tabs, workspaces, panes), and Ctrl does
+# the common one-shot actions: ctrl+t new tab, ctrl+n new workspace, ctrl+w close.
+# Everything else stays on the prefix (ctrl+\), the same prefix as a tmux setup.
+
+# Settings were already chosen; a missing key would re-run first-run setup.
+onboarding = false
+
+[terminal]
+# New panes, tabs, and workspaces start in the directory of the pane they came from.
+new_cwd = "follow"
+
+[keys]
+# Tabs: ctrl+t opens one, alt+left/right walks them, alt+1..9 jumps to one. If your terminal
+# emulator binds alt+1..9 (Ghostty does, for tabs), unbind them there.
+new_tab = "ctrl+t"
+previous_tab = "alt+left"
+next_tab = "alt+right"
+switch_tab = "alt+1..9"
+
+# Workspaces: ctrl+n opens one, alt+up/down walks the sidebar, the way alt+left/right walks the
+# tab bar.
+previous_workspace = "alt+up"
+next_workspace = "alt+down"
+new_workspace = "ctrl+n"
+goto = "super+shift+g" # fuzzy picker over every workspace, agent, and terminal
+
+# Panes all live on alt+shift: N splits to the right, M splits below, arrows move focus. These
+# also work when rodeo runs inside tmux. The super+shift variants (v/b to split, vim keys to move)
+# work only when rodeo runs straight in the terminal emulator, since tmux drops Super.
+split_vertical = ["alt+shift+n", "super+shift+v"]
+split_horizontal = ["alt+shift+m", "super+shift+b"]
+focus_pane_left = ["alt+shift+left", "super+shift+h"]
+focus_pane_down = ["alt+shift+down", "super+shift+j"]
+focus_pane_up = ["alt+shift+up", "super+shift+k"]
+focus_pane_right = ["alt+shift+right", "super+shift+l"]
+zoom = ["alt+f", "alt+shift+f"] # toggles: press again to unzoom; the tab name shows " Z" while zoomed
+
+# Scrollback, as in tmux. ctrl+s enters copy mode (vi keys: / and ? search, n/N for the
+# next/previous match, v to select, y to copy, q to leave). The mouse selects there too.
+copy_mode = "ctrl+s"
+
+# alt+v pastes a clipboard screenshot as a file path (hc puts the image beside the terminal and
+# rodeo pastes its path). It takes over from the default ctrl+v, which then reaches the program.
+# ctrl+l is not bound: it goes to the program, so the shell clears and redraws its prompt.
+remote_image_paste = "alt+v"
+
+# The prefix keeps the rarer actions (close pane x, close tab shift+x, rename, detach q, reload
+# config shift+r). Press ctrl+\ then ? for the full list.
+prefix = "ctrl+backslash"
+
+# ctrl+w closes whatever is focused, gently: it types ctrl+e ctrl+u ctrl+d into the pane. ctrl+e
+# moves to the end of the line and ctrl+u drops any typed text (bash's ctrl+u stops at the cursor),
+# so ctrl+d exits the shell, closing the pane, and the tab when it is the last pane. An agent is
+# asked to quit. No signal is sent, so a running command or agent turn is never interrupted, and
+# agents are never killed outright, unlike close_tab. type = "keys" types them like pressed keys.
+[[keys.command]]
+key = "ctrl+w"
+type = "keys"
+command = "ctrl+e ctrl+u ctrl+d"
+
+# alt+c copies the focused pane's last 1000 lines to the clipboard, like a tmux alt+c binding.
+# Linux/Wayland (wl-copy, notify-send); on macOS use pbcopy and drop notify-send.
+# HERDR_ACTIVE_PANE_ID is the focused pane's doc ID, so it is first looked up to its hc terminal.
+[[keys.command]]
+key = "alt+c"
+type = "shell"
+command = '''
+t="$(printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"doc.get","params":{"name":"herdr-app"}}' | hc connect | jq -r --arg p "$HERDR_ACTIVE_PANE_ID" '.. | objects | select(.type? == "block" and .id == $p) | .content.terminal')" && hc read "$t" --lines 1000 | wl-copy && notify-send 'Copied the last 1000 lines'
+'''
+
+[ui]
+# New tabs open immediately with a generated name; rename later with ctrl+\ shift+t.
+prompt_new_tab_name = false
+# Tabs without a name show "<number>:<folder>" (the focused pane's folder), like a tmux tab bar.
+# Renamed tabs keep their name.
+show_folder_on_tabs = true
+show_agent_labels_on_pane_borders = true
+agent_panel_sort = "spaces"
+
+[ui.toast]
+delivery = "herdr"
+
+# Agent rows lead with the hc `name` label when a terminal has one (team tools can set it to a
+# role, like @reviewer). Terminals without it skip the token. The second row names the harness.
+[ui.sidebar.agents]
+rows = [["state_icon", "$name", "workspace", "tab"], ["agent"]]
+
+[experimental]
+kitty_graphics = true
