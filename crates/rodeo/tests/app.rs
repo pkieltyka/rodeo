@@ -485,18 +485,32 @@ fn copy_mode_selects_and_copies() {
 
 /// The screen cell where `text` starts a line of the focused pane.
 fn line_start(h: &mut Harness, text: &str) -> (u16, u16) {
+    find_line_start(h, text)
+        .unwrap_or_else(|| panic!("no line starts with {text:?}\n{}", h.drawn()))
+}
+
+fn find_line_start(h: &mut Harness, text: &str) -> Option<(u16, u16)> {
     h.screen();
     let content = h.app().hits.panes.first().expect("a pane").content;
     let buffer = h.runner.terminal.backend().buffer().clone();
-    for y in content.y..content.bottom() {
+    (content.y..content.bottom()).find_map(|y| {
         let row: String = (content.x..content.right())
             .map(|x| buffer[(x, y)].symbol())
             .collect();
-        if row.starts_with(text) {
-            return (content.x, y);
-        }
-    }
-    panic!("no line starts with {text:?}\n{}", h.drawn());
+        row.starts_with(text).then_some((content.x, y))
+    })
+}
+
+/// Prints `text` (two words joined by `-`) on a line of its own and waits for it.
+/// The typed command holds the words apart, so a prompt long enough to wrap the
+/// command line cannot pass for the output.
+async fn print_line(h: &mut Harness, text: &str) -> (u16, u16) {
+    let (first, rest) = text.split_once('-').expect("a text with a dash");
+    h.typed(&format!("printf '%s-%s\\n' {first} {rest}\r"))
+        .await;
+    h.until("the output", |h| find_line_start(h, text).is_some())
+        .await;
+    line_start(h, text)
 }
 
 /// The cells of row `y` from `x` that have the selection style.
@@ -510,9 +524,7 @@ fn selected_cells(h: &mut Harness, x: u16, y: u16, len: u16) -> Vec<bool> {
 }
 
 async fn copy_mode_on(h: &mut Harness, text: &str) -> (u16, u16) {
-    h.typed(&format!("echo {text}\r")).await;
-    h.until("the output", |h| h.screen().matches(text).count() >= 2)
-        .await;
+    print_line(h, text).await;
     h.prefix(KeyCode::Char('['), KeyModifiers::NONE).await;
     assert_eq!(h.app().view.mode, Mode::Copy);
     line_start(h, text)
@@ -764,12 +776,7 @@ fn a_mouse_drag_outside_copy_mode_is_still_highlighted() {
     run(|| async {
         let mut h = Harness::with_config("[ui]\ncopy_on_select = false\n").await;
         h.ready().await;
-        h.typed("echo plain-drag-please\r").await;
-        h.until("the output", |h| {
-            h.screen().matches("plain-drag-please").count() >= 2
-        })
-        .await;
-        let (x, y) = line_start(&mut h, "plain-drag-please");
+        let (x, y) = print_line(&mut h, "plain-drag-please").await;
         h.mouse(MouseEventKind::Down(MouseButton::Left), x, y).await;
         h.mouse(MouseEventKind::Drag(MouseButton::Left), x + 4, y)
             .await;

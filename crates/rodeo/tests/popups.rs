@@ -590,6 +590,16 @@ fn encodable(combo: config::KeyCombo) -> bool {
     })
 }
 
+/// Super on a character without ctrl. On macOS legacy mode sends nothing for it
+/// (libghostty's `key_encode.zig`: "command+keys do not encode text"), and elsewhere it
+/// drops the super, so config refuses it on every platform. This test runs the encoder
+/// of one platform only, so it names the class.
+fn super_on_text(combo: config::KeyCombo) -> bool {
+    matches!(combo.code, KeyCode::Char(_))
+        && combo.modifiers.contains(KeyModifiers::SUPER)
+        && !combo.modifiers.contains(KeyModifiers::CONTROL)
+}
+
 #[test]
 fn a_keys_command_loads_only_keys_that_vt_can_type() {
     let mut keys: Vec<String> = (0x21u8..0x7f)
@@ -644,6 +654,8 @@ fn a_keys_command_loads_only_keys_that_vt_can_type() {
         "alt+shift+",
         "ctrl+super+",
         "ctrl+hyper+",
+        "shift+super+",
+        "alt+super+",
     ];
     let mut spellings: Vec<String> = modifiers
         .iter()
@@ -657,7 +669,8 @@ fn a_keys_command_loads_only_keys_that_vt_can_type() {
             continue;
         };
         checked += 1;
-        let (loads, types) = (keys_command_loads(spelling), encodable(combo));
+        let loads = keys_command_loads(spelling);
+        let types = encodable(combo) && !super_on_text(combo);
         if loads != types {
             wrong.push(format!("{spelling}: loads {loads}, vt types it {types}"));
         }
