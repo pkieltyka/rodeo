@@ -6,7 +6,7 @@ Base: main at 49b6a7ecec77600aed51d86d655c41f95f52d09c. Issue: pkieltyka/rodeo#6
 
 1. **Env var (as the issue asks).** Every custom command type (`shell`, `pane`, `popup`) gets `HERDR_ACTIVE_TERMINAL_ID`: the focused pane's hc terminal ID on the machine where the command runs.
 2. **Instant keys (beyond the issue; the owner approved it in factory message 27, on condition that architect-2 agrees).** A rodeo-only command type, `type = "keys"`, types key names into the focused pane over the attach stream rodeo already holds. This is what makes criterion 4 reachable; part 1 alone does not.
-3. **Close path: no change planned.** By the code, rodeo removes the pane in the same loop turn in which hc reports the exit. lead-dev's measurement of that step is still open.
+3. **Close path: no change.** rodeo removes the pane and tab about 15 ms after hc reports the exit (measured). Criterion 3 needs no fix.
 
 Parts 1 and 2 are independent. Without part 2, criterion 4 is not met, for the reason below.
 
@@ -25,7 +25,16 @@ Architect's spike: isolated cores (own `HC_SESSION`, `HOME` and XDG dirs under `
 
 `HC_SETTLE_MS=0` (set by `crates/hc/src/testing.rs:40`) does not change the 2932 ms.
 
-Still to come from lead-dev: rodeo's time from hc's exit report to the pane and tab leaving the screen. If it is slow, this plan gets an amendment.
+lead-dev's runs (factory message 31): `./bin/rodeo` from main 49b6a7e under tmux, isolated hc 0.1.20 cores, bash panes, 3 spaces / 10 tabs / 20 panes. They agree with the table above and add rodeo's side:
+
+| What | Time |
+|---|---|
+| hc's exit time to the pane leaving the doc (15 runs; includes a ~7 ms polling step) | median 10 ms, worst 20 ms |
+| hc's exit time to the tab leaving the screen | median 15 ms, worst 22 ms |
+| Key press to tab gone: Ctrl+D typed into the pane through rodeo | about 20 ms |
+| Key press to tab gone: the owner's Ctrl+W binding, pane without a key for 5 s | about 20 ms |
+| Key press to tab gone: the owner's Ctrl+W binding 0.5 s after typing in the pane | about 2515 ms, all of it before the shell exits |
+| The owner's whole command through `machine.exec`, quiet pane | 52 ms |
 
 ## Why part 1 alone does not meet criterion 4
 
@@ -33,7 +42,7 @@ hc holds `hc keys` until about 3 s after the last key a person typed into that t
 
 The doc lookup is not the cause, and hc reports the exit about 8 ms after the key.
 
-rodeo's own path has no timer. Stream CLOSE with `exited` calls `remove_terminal` (`crates/rodeo/src/app/attach.rs:280-291`); `Slot::push` applies the edit to the local doc at once (`crates/rodeo/src/sync.rs`), and `after_docs` relays out and marks the frame dirty (`crates/rodeo/src/app/docs.rs`). `check_gone` and its 5 s `GRACE` (`app/reconcile.rs`) only run when no CLOSE came.
+rodeo's own path has no timer, and measures at about 15 ms. Stream CLOSE with `exited` calls `remove_terminal` (`crates/rodeo/src/app/attach.rs:280-291`); `Slot::push` applies the edit to the local doc at once (`crates/rodeo/src/sync.rs`), and `after_docs` relays out and marks the frame dirty (`crates/rodeo/src/app/docs.rs`). `check_gone` and its 5 s `GRACE` (`app/reconcile.rs`) only run when no CLOSE came.
 
 ## Part 1: `HERDR_ACTIVE_TERMINAL_ID`
 
@@ -126,7 +135,6 @@ Each step ends with `mise run check` green.
 - **Herdr TUI and `type = "keys"`:** rodeo copies `~/.config/herdr/config.toml` only once, so the two files are separate, but a config with this type will not load in Herdr TUI. Stated in parity.md.
 - **Key names:** `type = "keys"` uses rodeo's key syntax, which is close to but not checked against `hc keys` names. The docs say "the same names as `key`". Tests cover `ctrl+d` and `enter`; a combo with shift goes to `pane.term.key` as the parsed `KeyCombo`, which may differ from the event a real shifted key makes, so the developer checks one shifted key by hand.
 - **Timing bound in step 6:** 1500 ms against a 2932 ms wait leaves room for a slow CI runner; if it flakes, raise the bound, do not drop the typed keys before it.
-- **Not measured here:** rodeo's time from hc's exit report to the pane leaving the screen. lead-dev measures it; the code reading above says it is one loop turn plus a frame (about 8 ms).
 
 ## Questions
 
