@@ -177,6 +177,8 @@ key = "ctrl+w"
 command = 'hc keys "$HERDR_ACTIVE_TERMINAL_ID" ctrl+d'
 ```
 
+The `hc` in the command must reach the same core as rodeo. rodeo does not pass `HC_SOCKET` on, so if you picked rodeo's core only with `HC_SOCKET`, the id can name another terminal on another core. Use a `keys` command then.
+
 `hc keys` waits until you have not typed in that pane for about 3 seconds. A `keys` command does not wait, so it is the better way to press a key in the focused pane. `command` is key names separated by spaces, with the names that `key` uses:
 
 ```toml [~/.config/rodeo/config.toml]

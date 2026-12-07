@@ -563,6 +563,11 @@ fn keys_command_loads(spelling: &str) -> bool {
 /// of it counts in at least one mode. Shift on a shifted character (`shift+!`) is
 /// already part of the character.
 fn encodable(combo: config::KeyCombo) -> bool {
+    // A control character is not a key on a keyboard: `ctrl+d` or `enter` names it.
+    // vt encodes most of them, but drops modifiers on some (`super+\u{0}`).
+    if matches!(combo.code, KeyCode::Char(c) if c.is_control()) {
+        return false;
+    }
     let modes: [&[u8]; 3] = [b"", b"\x1b[=1u", b"\x1b[=31u"];
     let bytes = |modifiers: KeyModifiers| {
         modes
@@ -592,6 +597,7 @@ fn a_keys_command_loads_only_keys_that_vt_can_type() {
         .filter(|k| k != "+")
         .collect();
     keys.extend(["é", "ü"].map(String::from));
+    keys.extend((0u8..0x20).chain([0x7f]).map(|b| char::from(b).to_string()));
     keys.extend(
         [
             "space",

@@ -1155,3 +1155,37 @@ fn a_keys_command_takes_function_keys_up_to_f24_and_super() {
     assert!(build.diagnostics.is_empty(), "{:?}", build.diagnostics);
     assert_eq!(build.keymap.commands()[0].keys.len(), 4);
 }
+
+#[test]
+fn a_keys_command_with_a_control_character_leaves_its_key_to_the_next_command() {
+    for word in ["\\u0000", "super+\\u0000", "\\u001b", "ctrl+\\u007F"] {
+        let build = build(&format!(
+            "[[keys.command]]\nkey = \"ctrl+w\"\ntype = \"keys\"\ncommand = \"{word}\"\n\
+             [[keys.command]]\nkey = \"ctrl+w\"\ntype = \"keys\"\ncommand = \"ctrl+space\"\n"
+        ));
+        assert_eq!(
+            build.diagnostics.len(),
+            1,
+            "{word}: {:?}",
+            build.diagnostics
+        );
+        assert!(
+            build.diagnostics[0].starts_with("unsupported key in custom command: keys.command[0]"),
+            "{word}: {:?}",
+            build.diagnostics
+        );
+        let commands = build.keymap.commands();
+        assert_eq!(commands.len(), 1, "{word}");
+        assert_eq!(commands[0].index, 1, "{word}");
+        assert_eq!(
+            commands[0].keys,
+            vec![KeyCombo::new(KeyCode::Char(' '), CTRL)],
+            "{word}"
+        );
+        assert_eq!(
+            build.keymap.resolve_terminal(key(KeyCode::Char('w'), CTRL)),
+            Some(TerminalKey::Run(Action::Command(1))),
+            "{word}"
+        );
+    }
+}
