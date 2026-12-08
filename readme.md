@@ -39,19 +39,20 @@ This fork tracks [lukeed/rodeo](https://github.com/lukeed/rodeo) and adds:
 
 ## Install
 
-```sh
-$ curl -fsSL https://rodeo.lukeed.com | sh
-```
-
-Or pick your installer:
+This fork's releases are on [GitHub](https://github.com/pkieltyka/rodeo/releases). Download the binary for your machine and put it on your `PATH`:
 
 ```sh
-$ brew install lukeed/tap/rodeo
-$ mise use -g packslip:github.com/lukeed/rodeo
-$ packslip install github.com/lukeed/rodeo
+$ mkdir -p ~/.local/bin
+$ curl -fsSL https://github.com/pkieltyka/rodeo/releases/latest/download/rodeo-x86_64-unknown-linux-musl.tar.gz | tar xz -C ~/.local/bin rodeo
+$ rodeo --version
 ```
 
-See the [install docs](https://rodeo.lukeed.com/docs/install/) for the details, or build from source (see [Development](#development)).
+Swap the target for your machine: `x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl`, `aarch64-apple-darwin` or `x86_64-apple-darwin`. Each archive has a `.sha256` beside it, and `packslip.sigstore.json` signs them all. The Linux binaries are static, so they run on any distro.
+
+Or build from source (see [Development](#development)).
+
+> [!NOTE]
+> The installers on [rodeo.lukeed.com](https://rodeo.lukeed.com/docs/install/) (`curl -fsSL https://rodeo.lukeed.com | sh`, `brew install lukeed/tap/rodeo`, `packslip:github.com/lukeed/rodeo`) install upstream rodeo, without this fork's features.
 
 ## Usage
 
@@ -118,20 +119,27 @@ Sessions, restore & remote machines belonged to Herdr's own server, so `hc` cove
 
 ## Development
 
-You need [`mise`](https://mise.jdx.dev) for the pinned Rust & zig versions:
+You need Rust and zig 0.15 (`libghostty-vt` is built with zig, and newer zig versions don't work). The `Makefile` finds zig 0.15 on your `PATH`, or else runs the build inside `nix shell nixpkgs#zig_0_15`:
 
 ```sh
-$ git clone https://github.com/lukeed/rodeo.git
+$ git clone https://github.com/pkieltyka/rodeo.git
 $ cd rodeo
-$ mise install
-$ cargo build --release
-$ cargo install --path crates/rodeo --locked   # optional: put it on your PATH
-$ mise run check                               # fmt, clippy & tests
+$ make build                          # builds bin/rodeo
+$ make run ARGS="--session scratch"   # runs it on a scratch hc session
+$ cp bin/rodeo ~/.local/bin/          # optional: put it on your PATH
 ```
 
-The binary is `target/release/rodeo`, or `~/.cargo/bin/rodeo` after the optional step.
+Checks (with zig 0.15 on your `PATH`, drop the `nix shell nixpkgs#zig_0_15 -c` prefix):
 
-The tests start their own isolated `hc` core, so they never touch your terminals. Some of them also need `tmux`.
+```sh
+$ cargo fmt --all --check
+$ nix shell nixpkgs#zig_0_15 -c cargo clippy --workspace --all-targets --locked -- -D warnings
+$ env -u NO_COLOR nix shell nixpkgs#zig_0_15 -c cargo test --workspace --locked
+```
+
+If you use [`mise`](https://mise.jdx.dev), `mise install` pins Rust and zig, and `mise run check` runs the same checks.
+
+The tests start their own isolated `hc` core, so they never touch your terminals. Some of them also need `tmux`, and `NO_COLOR` must be unset.
 
 Start with [`docs/plan.md`](docs/plan.md) and [`docs/architecture.md`](docs/architecture.md).
 
